@@ -1,0 +1,53 @@
+/* Host test for aabt_probe.c: the frame bytes, the SDP attributes and the
+ * RFCOMM callback sequence, with fake stack functions.
+ *   cc -DAABT_HOST_TEST -o /tmp/t experiments/wireless_direct/aabt_host_test.c -lpthread && /tmp/t
+ * On a 64-bit host the packet's data pointer (+8) and length (+0xc) overlap,
+ * so the fake send reads the bytes from tx; on the unit's 32-bit ARM they do not. */
+#define AABT_HOST_TEST 1
+#include <stdint.h>
+static int fake_send_calls, fake_credit_calls, fake_accept_calls;
+static uint8_t last_sent[64];
+static int last_sent_len;
+static int fake_framesize(void *c) { (void)c; return 127; }
+static int fake_accept(void *c, int a) { (void)c; fake_accept_calls += a; return 0; }
+static int fake_send(void *c, void *pkt);
+static int fake_credit(void *c, int n) { (void)c; fake_credit_calls += n; return 0; }
+#define SDP_ADD(r) 0
+#define RF_REGISTER(a, b, c) 0
+#define RF_ACCEPT fake_accept
+#define RF_SEND fake_send
+#define RF_CREDIT fake_credit
+#define RF_FRAMESIZE fake_framesize
+#include "aabt_probe.c"
+#include <assert.h>
+static int fake_send(void *c, void *pkt)
+{
+    (void)c;
+    last_sent_len = *(uint16_t *)((uint8_t *)pkt + 0xc);
+    memcpy(last_sent, tx, last_sent_len);
+    fake_send_calls++;
+    return 2;                                   /* pending, as the stack answers */
+}
+int main(void)
+{
+    static const uint8_t want[] = { 0x00, 0x11, 0x00, 0x01, 0x0a, 0x0c, '1','0','.','1','7','3','.','1','8','9','.','1',
+                                    0x10, 0xa8, 0x29 };
+    uint8_t f[64], ev[32] = {0}, data[] = { 0x00, 0x00, 0x00, 0x02 };
+    size_t i;
+    int n = build_start_request(f);
+    (void)setup_thread;
+    assert(n == (int)sizeof want && memcmp(f, want, n) == 0);
+    assert(attrs[0].id == 1);                   /* the stack's record check wants 0x0001 first */
+    for (i = 1; i < sizeof attrs / sizeof attrs[0]; i++) assert(attrs[i].id > attrs[i - 1].id);
+    assert(a_class[1] + 2 == (int)sizeof a_class && a_proto[1] + 2 == (int)sizeof a_proto);
+    assert(a_name[1] + 2 == (int)sizeof a_name);
+    ev[0] = 1; rf_callback(chan_mem, ev); assert(fake_accept_calls == 1);
+    ev[0] = 2; rf_callback(chan_mem, ev);
+    assert(fake_send_calls == 1 && last_sent_len == n && memcmp(last_sent, want, n) == 0 && tx_busy);
+    ev[0] = 6; rf_callback(chan_mem, ev); assert(!tx_busy);
+    ev[0] = 5; *(uint16_t *)(ev + 8) = 4; *(uint8_t **)(ev + 0xc) = data;
+    rf_callback(chan_mem, ev); assert(fake_credit_calls == 1);
+    ev[0] = 4; rf_callback(chan_mem, ev); assert(!tx_busy);
+    puts("aabt host test: ok");
+    return 0;
+}

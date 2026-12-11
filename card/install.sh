@@ -1,0 +1,89 @@
+#!/bin/sh
+# Wireless Android Auto test, step 1: install (P4521 Golf only, test card).
+#   sh <card>/aabt/install.sh
+# Checks first, backs up, then changes: the factory btstack becomes
+# btstack.aabt-factory and a wrapper takes its place; the test library and
+# the green-menu screen "AA Bluetooth test" are added. Undo: uninstall.sh.
+D=`dirname "$0"`
+D=`cd "$D" && pwd`
+. "$D/lib_app_mount.sh"
+B=/mnt/app/eso/bin/apps/btstack
+FAC=$B.aabt-factory
+A=/mnt/app/eso/aabt
+E=/mnt/app/eso/hmi/engdefs/aabt.esd
+LOG="$D/install.log"
+say() { echo "$*"; echo "$*" >> "$LOG"; }
+finish() { app_mount_finish; }
+trap finish EXIT
+say "=== aabt install"
+
+TRAIN=
+for f in /net/rcc/dev/shmem/version.txt /dev/shmem/version.txt; do
+    if [ -f "$f" ]; then
+        TRAIN=`grep "Current train" "$f" | sed 's/Current train = //' | sed -e 's|["'"'"']||g' | sed 's/\r//'`
+        break
+    fi
+done
+case "$TRAIN" in
+    MHI2_ER_VWG13_P4521*) say "Unit: $TRAIN" ;;
+    *) say "Not the P4521 Golf ($TRAIN). Nothing changed."; exit 1 ;;
+esac
+for f in libaabt_probe.so btstack_wrapper.sh aabt.esd lib_app_mount.sh; do
+    if [ ! -f "$D/$f" ]; then say "Missing $D/$f. Nothing changed."; exit 1; fi
+done
+
+# Which file is the factory program right now.
+if [ -f "$FAC" ]; then
+    SRC=$FAC; say "Already installed once: updating the test files."
+else
+    SRC=$B
+fi
+SZ=`wc -c < "$SRC" 2>/dev/null | sed 's/ //g'`
+if [ "$SZ" != 1846503 ]; then
+    say "btstack is $SZ bytes, not the 1846503 of the P4521 factory program. Nothing changed."
+    exit 1
+fi
+
+# Backup on the card first (rule 14), checked.
+mkdir -p "$D/backup"
+if [ ! -f "$D/backup/btstack" ]; then
+    cp "$SRC" "$D/backup/btstack" 2>/dev/null
+fi
+BSZ=`wc -c < "$D/backup/btstack" 2>/dev/null | sed 's/ //g'`
+if [ "$BSZ" != 1846503 ]; then
+    say "Could not back up btstack to the card ($BSZ bytes). Nothing changed."
+    rm -f "$D/backup/btstack"
+    exit 1
+fi
+say "Backup on the card: $D/backup/btstack ($BSZ bytes)"
+
+FREE=`free_kb $APP_MOUNT`
+if [ -z "$FREE" ] || [ "$FREE" -lt 4096 ]; then
+    say "Only ${FREE:-?} KB free on $APP_MOUNT (4096 needed). Nothing changed."
+    exit 1
+fi
+if ! mount -uw "$APP_MOUNT" 2>/dev/null; then say "Cannot remount $APP_MOUNT read-write. Nothing changed."; exit 1; fi
+APP_WRITABLE=1
+if ! can_write /mnt/app/eso/bin/apps; then say "$APP_MOUNT is not writable. Nothing changed."; exit 1; fi
+
+# 1. The factory program beside the wrapper (copy, check, then rename).
+if [ ! -f "$FAC" ]; then
+    cp -p "$B" "$FAC.new" 2>/dev/null
+    S2=`wc -c < "$FAC.new" 2>/dev/null | sed 's/ //g'`
+    if [ "$S2" != 1846503 ]; then rm -f "$FAC.new"; say "Copy of btstack failed. Nothing changed."; exit 1; fi
+    mv "$FAC.new" "$FAC" || { say "Rename failed. Nothing changed."; exit 1; }
+fi
+chmod 755 "$FAC"
+# 2. Test files.
+mkdir -p "$A"
+cp "$D/libaabt_probe.so" "$A/libaabt_probe.so" && chmod 755 "$A/libaabt_probe.so" || { say "Library copy failed."; }
+rm -f "$A/off"
+# 3. Green-menu screen, pointing at this card.
+sed "s|@AABT@|$D|g" "$D/aabt.esd" > "$E.new" && mv "$E.new" "$E" || say "Green-menu screen not added."
+# 4. The wrapper last: written beside, checked, then put in place.
+cp "$D/btstack_wrapper.sh" "$B.aabt-new" && chmod 755 "$B.aabt-new" &&
+    grep -q "aabt" "$B.aabt-new" && mv "$B.aabt-new" "$B" || {
+    rm -f "$B.aabt-new"; say "Wrapper not installed: the factory btstack stays in place."; exit 1; }
+say "Installed. Restart the unit (hold the volume knob) to start the test."
+say "Green menu > AA Bluetooth test: status, off/on, uninstall."
+exit 0
