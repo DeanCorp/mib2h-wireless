@@ -16,14 +16,19 @@ Safety:
 - Only the first `btstack` start of each boot gets the test library; any
   restart in the same boot (a crash, a Bluetooth reset) runs the factory
   program untouched.
+- The card's software update copies the menu screen and nothing else. The
+  test goes on only when you pick "2. Install test".
 - The library checks every address it uses and does nothing on any other
   btstack.
 
 ## Steps
 
-1. Card: copy the `aabt` folder to the card root. Card in the car.
-2. Install over SSH (once): `sh /fs/sda0/aabt/install.sh` (or the slot the
-   card is in: `ls /fs`). It ends with "Installed".
+1. Card: copy everything in the zip to the root of a FAT32 card. Use a card
+   without another package's `metainfo2.txt`. Put it in the car: the update
+   starts by itself and only adds the menu screen
+   (`aabt/update_result.txt` ends with "AABT_MENU_OK"). Restart the unit.
+2. Green menu > AABluetoothTest > "2. Install test". It ends with
+   "Installed". (Over SSH: `sh /fs/sda0/aabt/install.sh`.)
 3. Restart the unit (hold the volume knob). Wait one minute after the
    screen is up.
 4. Phone: Bluetooth on, Android Auto settings > "Wireless Android Auto" on.
@@ -50,5 +55,8 @@ Safety:
 
 ## Undo
 
-Green menu > AABluetoothTest > "4. Uninstall test", then restart. Or
-"2. Test OFF" to keep it installed but unused from the next restart.
+Green menu > AABluetoothTest > "5. Uninstall test", then restart. Or
+"3. Test OFF" to keep it installed but unused from the next restart.
+
+Without the menu: move `UNINSTALL.txt` from its folder up into `aabt/`, rename
+`_Swdlautorun.txt` back to `Swdlautorun.txt` and put the card in.

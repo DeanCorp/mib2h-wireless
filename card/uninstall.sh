@@ -3,6 +3,7 @@
 # removes the test files and the green-menu screen.
 D=`dirname "$0"`
 D=`cd "$D" && pwd`
+mount -uw "`dirname "$D"`" 2>/dev/null   # the card is read-only when the green menu starts this
 . "$D/lib_app_mount.sh"
 B=/mnt/app/eso/bin/apps/btstack
 FAC=$B.aabt-factory
@@ -11,11 +12,12 @@ say() { echo "$*"; echo "$*" >> "$LOG"; }
 finish() { app_mount_finish; }
 trap finish EXIT
 say "=== aabt uninstall"
-if [ -f "$FAC" ]; then SRC=$FAC
-elif [ -f "$D/backup/btstack" ]; then SRC="$D/backup/btstack"
-else SRC=; fi
 SZ=`wc -c < "$B" 2>/dev/null | sed 's/ //g'`
-if [ -z "$SRC" ] && [ "$SZ" = 1846503 ]; then say "btstack is already the factory program."; fi
+SRC=
+if [ "$SZ" = 1846503 ]; then say "btstack is already the factory program."
+elif [ -f "$FAC" ]; then SRC=$FAC
+elif [ -f "$D/backup/btstack" ]; then SRC="$D/backup/btstack"
+else say "No factory btstack found, on the unit or on this card. Nothing changed."; exit 1; fi
 if ! mount -uw "$APP_MOUNT" 2>/dev/null; then say "Cannot remount $APP_MOUNT read-write. Nothing changed."; exit 1; fi
 APP_WRITABLE=1
 if [ -n "$SRC" ]; then
@@ -27,9 +29,11 @@ if [ -n "$SRC" ]; then
     chmod 755 "$B.aabt-new"
     mv "$B.aabt-new" "$B" || { say "Rename failed. btstack left as it is."; exit 1; }
     say "Factory btstack back in place."
-    rm -f "$FAC"
 fi
+sync
+rm -f "$FAC"
 rm -rf /mnt/app/eso/aabt
 rm -f /mnt/app/eso/hmi/engdefs/aabt.esd
+sync
 say "Test removed. Restart the unit. The backup stays on the card: $D/backup/btstack"
 exit 0

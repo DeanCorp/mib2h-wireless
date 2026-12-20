@@ -1,11 +1,12 @@
 #!/bin/sh
 # Wireless Android Auto test, step 1: install (P4521 Golf only, test card).
-#   sh <card>/aabt/install.sh
+#   green menu > AABluetoothTest > 2. Install test, or sh <card>/aabt/install.sh
 # Checks first, backs up, then changes: the factory btstack becomes
 # btstack.aabt-factory and a wrapper takes its place; the test library and
-# the green-menu screen "AA Bluetooth test" are added. Undo: uninstall.sh.
+# the green-menu screen AABluetoothTest are added. Undo: uninstall.sh.
 D=`dirname "$0"`
 D=`cd "$D" && pwd`
+mount -uw "`dirname "$D"`" 2>/dev/null   # the card is read-only when the green menu starts this
 . "$D/lib_app_mount.sh"
 B=/mnt/app/eso/bin/apps/btstack
 FAC=$B.aabt-factory
@@ -13,7 +14,15 @@ A=/mnt/app/eso/aabt
 E=/mnt/app/eso/hmi/engdefs/aabt.esd
 LOG="$D/install.log"
 say() { echo "$*"; echo "$*" >> "$LOG"; }
+NEW_FAC=0
 finish() { app_mount_finish; }
+# A failed first install takes its own files away again: the factory btstack was never moved.
+undo()
+{
+    rm -f "$B.aabt-new"
+    if [ "$NEW_FAC" -eq 1 ]; then rm -f "$FAC"; rm -rf "$A"; fi
+    sync
+}
 trap finish EXIT
 say "=== aabt install"
 
@@ -71,19 +80,28 @@ if [ ! -f "$FAC" ]; then
     cp -p "$B" "$FAC.new" 2>/dev/null
     S2=`wc -c < "$FAC.new" 2>/dev/null | sed 's/ //g'`
     if [ "$S2" != 1846503 ]; then rm -f "$FAC.new"; say "Copy of btstack failed. Nothing changed."; exit 1; fi
-    mv "$FAC.new" "$FAC" || { say "Rename failed. Nothing changed."; exit 1; }
+    mv "$FAC.new" "$FAC" || { rm -f "$FAC.new"; say "Rename failed. Nothing changed."; exit 1; }
+    NEW_FAC=1
 fi
 chmod 755 "$FAC"
 # 2. Test files.
 mkdir -p "$A"
-cp "$D/libaabt_probe.so" "$A/libaabt_probe.so" && chmod 755 "$A/libaabt_probe.so" || { say "Library copy failed."; }
+cp "$D/libaabt_probe.so" "$A/libaabt_probe.so.new" 2>/dev/null
+L1=`wc -c < "$D/libaabt_probe.so" | sed 's/ //g'`
+L2=`wc -c < "$A/libaabt_probe.so.new" 2>/dev/null | sed 's/ //g'`
+if [ "$L1" != "$L2" ] || ! chmod 755 "$A/libaabt_probe.so.new" || ! mv "$A/libaabt_probe.so.new" "$A/libaabt_probe.so"; then
+    rm -f "$A/libaabt_probe.so.new"; undo
+    say "Copying the test library failed. The Bluetooth program was not changed."; exit 1
+fi
 rm -f "$A/off"
 # 3. Green-menu screen, pointing at this card.
-sed "s|@AABT@|$D|g" "$D/aabt.esd" > "$E.new" && mv "$E.new" "$E" || say "Green-menu screen not added."
+mkdir -p /mnt/app/eso/hmi/engdefs
+sed "s|\"/[^\"]*/aabt/|\"$D/|" "$D/aabt.esd" > "$E.new" && mv "$E.new" "$E" || say "Green-menu screen not added."
 # 4. The wrapper last: written beside, checked, then put in place.
 cp "$D/btstack_wrapper.sh" "$B.aabt-new" && chmod 755 "$B.aabt-new" &&
     grep -q "aabt" "$B.aabt-new" && mv "$B.aabt-new" "$B" || {
-    rm -f "$B.aabt-new"; say "Wrapper not installed: the factory btstack stays in place."; exit 1; }
+    undo; say "Wrapper not installed: the factory btstack stays in place."; exit 1; }
+sync
 say "Installed. Restart the unit (hold the volume knob) to start the test."
-say "Green menu > AA Bluetooth test: status, off/on, uninstall."
+say "Green menu > AABluetoothTest: status, off/on, uninstall."
 exit 0

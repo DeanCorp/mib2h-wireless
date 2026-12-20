@@ -1,4 +1,5 @@
-# Wireless Android Auto test, step 1 (P4521 Golf only). Added by aabt/install.sh.
+# Wireless Android Auto test, step 1 (P4521 Golf only). Copied to the unit by the card's
+# software update (nothing else is); install.sh points it at the card it runs from.
 screen AABluetoothTest Main
 
 keyValue
@@ -7,17 +8,21 @@ keyValue
     poll    0
 
 script
-    value   sys 1 0x0100 "@AABT@/status.sh"
+    value   sys 1 0x0100 "/fs/sda0/aabt/status.sh"
     label   "1. Status and log to card"
 
 script
-    value   sys 1 0x0100 "@AABT@/off.sh"
-    label   "2. Test OFF (after restart)"
+    value   sys 1 0x0100 "/fs/sda0/aabt/install.sh"
+    label   "2. Install test (restart after)"
 
 script
-    value   sys 1 0x0100 "@AABT@/on.sh"
-    label   "3. Test ON (after restart)"
+    value   sys 1 0x0100 "/fs/sda0/aabt/off.sh"
+    label   "3. Test OFF (after restart)"
 
 script
-    value   sys 1 0x0100 "@AABT@/uninstall.sh"
-    label   "4. Uninstall test"
+    value   sys 1 0x0100 "/fs/sda0/aabt/on.sh"
+    label   "4. Test ON (after restart)"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/aabt/uninstall.sh"
+    label   "5. Uninstall test"

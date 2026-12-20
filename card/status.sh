@@ -2,6 +2,7 @@
 # Wireless Android Auto test: what is installed and what happened this boot.
 D=`dirname "$0"`
 D=`cd "$D" && pwd`
+mount -uw "`dirname "$D"`" 2>/dev/null   # the card is read-only when the green menu starts this
 B=/mnt/app/eso/bin/apps/btstack
 echo "btstack: `wc -c < $B 2>/dev/null | sed 's/ //g'` bytes (wrapper is small, factory 1846503)"
 if [ -f $B.aabt-factory ]; then echo "test installed"; else echo "test not installed"; fi

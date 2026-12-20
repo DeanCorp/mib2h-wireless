@@ -1,0 +1,62 @@
+#!/bin/sh
+# Card test in the unit simulator image, run by build.sh. btstack is a stand-in script padded to
+# the factory size that prints how it was started, so the wrapper is really run too.
+T=/simtools; PASS=0; FAIL=0
+ok() { PASS=$((PASS+1)); }
+bad() { FAIL=$((FAIL+1)); echo "FAIL: $*"; }
+B=/mnt/app/eso/bin/apps/btstack; E=/mnt/app/eso/hmi/engdefs/aabt.esd
+snap() { find /mnt/app -type f | $T/sort | while read f; do $T/md5sum "$f"; done; }
+unit()
+{
+    rm -rf /mnt/app/eso /fs /net/rcc/dev/shmem /tmp/aabt* /tmp/sim_free
+    mkdir -p /mnt/app/eso/bin/apps /mnt/app/eso/hmi/engdefs /net/rcc/dev/shmem ${1:-/fs/sda0}
+    CARD=${1:-/fs/sda0}; D=$CARD/aabt
+    cp -R /w/dist/aabt-step1/. $CARD/
+    { echo '#!/bin/sh'; echo 'echo "factory preload=$LD_PRELOAD on=$AABT_ON args=$*"; exit 0'; } > $B
+    n=$((1846503 - `wc -c < $B`)); head -c $n /dev/zero >> $B; chmod 755 $B
+    echo "Current train = 'MHI2_ER_VWG13_P4521_2'" > /net/rcc/dev/shmem/version.txt
+    snap > /tmp/s0
+    cp $D/GEM/aabt.esd $E          # what the update itself copies
+    snap > /tmp/s1
+}
+is() { snap > /tmp/now; $T/cmp -s $1 /tmp/now; }
+ready() { sh $D/final/menu_ready.sh $CARD HW medium; }
+for p in mount sync; do rm -f /bin/$p; { echo '#!/bin/sh'; echo 'exit 0'; } > /bin/$p; chmod 755 /bin/$p; done
+rm -f /bin/df; { echo '#!/bin/sh'; echo 'echo "/dev/mnand0t177 1404880 912191 `cat /tmp/sim_free 2>/dev/null || echo 492689` 65% /mnt/app/"'; } > /bin/df; chmod 755 /bin/df
+
+unit; ready
+is /tmp/s1 && grep -q AABT_MENU_OK $D/update_result.txt && ok || { bad "update adds the menu screen only"; cat $D/update_result.txt; }
+[ -f $CARD/_Swdlautorun.txt ] && [ ! -f $CARD/Swdlautorun.txt ] && ok || bad "autorun off"
+for f in `sed -n 's|.*"/fs/sda0/\(aabt/[^"]*\)".*|\1|p' $E`; do [ -f $CARD/$f ] && ok || bad "menu names $f"; done
+sh $D/install.sh > /tmp/out 2>&1; [ $? -eq 0 ] && grep -q '^Installed' /tmp/out && ok || { bad install; cat /tmp/out; }
+$T/cmp -s $B $D/btstack_wrapper.sh && $T/cmp -s /mnt/app/eso/aabt/libaabt_probe.so $D/libaabt_probe.so && ok || bad "wrapper and library in place"
+$T/cmp -s $B.aabt-factory $D/backup/btstack && ok || bad "factory copy and card backup"
+$B -x 1 > /tmp/o1 2>/dev/null; $B -x 1 > /tmp/o2 2>/dev/null
+grep -q 'libaabt_probe.so on=1 args=-x 1' /tmp/o1 && grep -q 'preload= on= args=-x 1' /tmp/o2 && ok || { bad "library on the first start only"; cat /tmp/o1 /tmp/o2; }
+rm -f /tmp/aabt.started; sh $D/off.sh > /dev/null; $B > /tmp/o1 2>/dev/null; grep -q 'preload= ' /tmp/o1 && ok || bad "off"
+sh $D/on.sh > /dev/null; $B > /tmp/o1 2>/dev/null; grep -q 'on=1' /tmp/o1 && ok || bad "on"
+sh $D/status.sh > /tmp/out 2>&1; grep -q 'test installed' /tmp/out && ok || bad status
+sh $D/install.sh > /tmp/out 2>&1; [ $? -eq 0 ] && $T/cmp -s $B.aabt-factory $D/backup/btstack && ok || bad "install twice"
+sh $D/uninstall.sh > /tmp/out 2>&1; [ $? -eq 0 ] && is /tmp/s0 && ok || { bad "uninstall gives back the unit as it was"; cat /tmp/out; }
+sh $D/uninstall.sh > /tmp/out 2>&1; [ $? -eq 0 ] && is /tmp/s0 && ok || bad "uninstall twice"
+# the factory copy on the unit lost: the card's is used
+unit; sh $D/install.sh > /dev/null 2>&1; rm $B.aabt-factory; sh $D/uninstall.sh > /dev/null 2>&1; is /tmp/s0 && ok || bad "uninstall from the card backup"
+# both lost: nothing is touched
+unit; sh $D/install.sh > /dev/null 2>&1; rm -r $B.aabt-factory $D/backup; snap > /tmp/s2; sh $D/uninstall.sh > /dev/null 2>&1; [ $? -ne 0 ] && is /tmp/s2 && ok || bad "no factory copy anywhere"
+# UNINSTALL marker, no menu needed
+unit; sh $D/install.sh > /dev/null 2>&1; : > $D/UNINSTALL.txt; ready; is /tmp/s0 && ok || { bad "marker uninstall"; cat $D/update_result.txt; }
+# slot 2
+unit /fs/sdb0; ready; grep -q '"/fs/sdb0/aabt/install.sh"' $E && ! grep -q sda0/ $E && ok || bad "slot 2 menu"
+sh $D/install.sh > /dev/null 2>&1; grep -q '"/fs/sdb0/aabt/status.sh"' $E && ! grep -q sda0/ $E && ok || bad "slot 2 install"
+# refusals and failures: the unit stays as it was
+no() { sh $D/install.sh > /tmp/out 2>&1; [ $? -ne 0 ] && ! grep -q '^Installed' /tmp/out && is /tmp/s1 && ok || { bad "$1"; cat /tmp/out; }; }
+unit; echo "Current train = 'MHI2_ER_VWG11_K3342'" > /net/rcc/dev/shmem/version.txt; no "other train"
+unit; echo x >> $B; snap > /tmp/s1; no "other btstack"
+unit; rm $D/libaabt_probe.so; no "missing library"
+unit; echo 1000 > /tmp/sim_free; no "no room"
+mv /bin/cp /bin/cp.sim
+fakecp() { { echo '#!/bin/sh'; echo 'for a; do l=$a; done'; echo "case \"\$l\" in $1) echo x > \"\$l\"; exit 1 ;; esac"; echo 'exec /bin/cp.sim "$@"'; } > /bin/cp; chmod 755 /bin/cp; }
+for c in '*/backup/btstack' '*.aabt-factory.new' '*/libaabt_probe.so.new' '*.aabt-new'; do
+    /bin/cp.sim /bin/cp.sim /bin/cp; unit; fakecp "$c"; no "copy fails: $c"; done
+echo "aabt card: $PASS passed, $FAIL failed"
+[ $FAIL = 0 ]
