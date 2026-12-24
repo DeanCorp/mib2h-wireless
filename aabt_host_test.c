@@ -5,6 +5,7 @@
  * so the fake send reads the bytes from tx; on the unit's 32-bit ARM they do not. */
 #define AABT_HOST_TEST 1
 #define AP_CFG "/tmp/aabt_test_uaputl.cfg"
+#define AP_PASSWORD "/tmp/aabt_test_password"
 #include <stdint.h>
 static int fake_send_calls, fake_credit_calls, fake_accept_calls;
 static uint8_t last_sent[256];
@@ -63,6 +64,16 @@ int main(void)
         assert(fake_send_calls == 2 && last_sent_len == (int)sizeof info - 1 && last_sent[1] == last_sent_len - 4);
         assert(memcmp(last_sent + 4, info + 4, last_sent_len - 4) == 0 && last_sent[3] == 3);
     }
+    /* the unit has only the 64-digit key: nothing goes out until the password is there */
+    c = fopen(AP_CFG, "w");
+    fputs(" SSID=\"Te=st AP\"\n AP_MAC=02:00:00:00:00:01\n PSK=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n", c);
+    fclose(c);
+    remove(AP_PASSWORD);
+    tx_busy = 0;
+    rf_callback(chan_mem, ev); assert(fake_send_calls == 2 && !ap.key[0]);
+    c = fopen(AP_PASSWORD, "w"); fputs("s3cret pass\n", c); fclose(c);
+    rf_callback(chan_mem, ev); assert(fake_send_calls == 3 && strcmp(ap.key, "s3cret pass") == 0);
+    remove(AP_PASSWORD);
     /* the phone's side of the Wi-Fi connection */
     assert(socketpair(AF_UNIX, SOCK_STREAM, 0, sv) == 0);
     {

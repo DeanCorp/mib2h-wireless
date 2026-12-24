@@ -34,6 +34,14 @@ Safety:
 - The library checks every address it uses and does nothing on any other
   btstack.
 
+## The hotspot's password
+
+The unit keeps only a 64-digit key made from the hotspot's password, and phones
+want the password itself. Enter it once: `set_key.sh` (on the computer, over SSH)
+asks for it without showing it, checks it against the car's own key, and stores
+it on the unit in `/mnt/app/eso/aabt/hotspot_password`. Uninstall removes it.
+Enter it again after changing the hotspot's name or password.
+
 ## Steps
 
 1. Card: copy everything in the zip to the root of a FAT32 card. Use a card

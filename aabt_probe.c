@@ -53,6 +53,12 @@
 #ifndef AP_CFG
 #define AP_CFG "/tmp/uaputl.cfg"
 #endif
+/* The hotspot's password as the owner typed it, one line. The unit's own file
+ * only has the 64-digit key made from it, which a phone does not take (Golf,
+ * 2026-12-24: WifiConnectStatus -11 within 0.1 s). Put there by set_key.sh. */
+#ifndef AP_PASSWORD
+#define AP_PASSWORD "/mnt/app/eso/aabt/hotspot_password"
+#endif
 
 /* ---- the btstack functions (Blue SDK) ---------------------------------- */
 typedef int (*sdp_add_t)(void *rec);
@@ -205,6 +211,18 @@ static int read_ap(const char *path)
         fclose(f);
         memset(line, 0, sizeof line);
     }
+    if (strlen(ap.key) == 64) {
+        memset(ap.key, 0, sizeof ap.key);
+        f = fopen(AP_PASSWORD, "r");
+        if (f) {
+            if (fgets(line, sizeof line, f)) {
+                line[strcspn(line, "\r\n")] = 0;
+                if (strlen(line) <= 63) strcpy(ap.key, line);
+            }
+            fclose(f);
+            memset(line, 0, sizeof line);
+        }
+    }
     return ap.ssid[0] && strlen(ap.key) >= 8 && strlen(ap.mac) == 17;
 }
 
@@ -330,7 +348,7 @@ static void rf_callback(void *chan, uint8_t *p)
         if (rc != 0) lg("credit status %d", rc);
         if (id == 2) {
             uint8_t f[256];
-            if (!read_ap(AP_CFG)) { lg("the car's hotspot details are missing: is the hotspot on?"); break; }
+            if (!read_ap(AP_CFG)) { lg("hotspot details missing: nothing sent. Is the hotspot on, and its password entered?"); break; }
             n = build_info_response(f);
             send_frame(chan, f, n, "WifiInfoResponse (hotspot details, not logged)");
             memset(f, 0, sizeof f);
@@ -436,7 +454,7 @@ static void *setup_thread(void *arg)
     find_card();
     lg("aabt_probe step 2a (%s %s); card log %s", __DATE__, __TIME__, card_log[0] ? card_log : "none");
     read_hotspot_ip();
-    lg("hotspot details: %s", read_ap(AP_CFG) ? "complete" : "missing");
+    lg("hotspot details: %s", read_ap(AP_CFG) ? "complete" : "missing (the password has to be entered once: set_key.sh)");
     lg("hotspot name %d, key %d characters", (int)strlen(ap.ssid), (int)strlen(ap.key));
     ls = open_listener();
     if (ls < 0 || pthread_create(&t, NULL, tcp_thread, &ls) != 0) {
