@@ -165,8 +165,11 @@ int main(void)
     urb_new(&w); BULK->transfer(&hc, &w, ed_out, (uint8_t *)"wait", 4, W_LAST); nap(50); assert(!is_done(&w) && present());
     fd2 = phone(); assert(recv(fd2, b, 4, MSG_WAITALL) == 4 && !memcmp(b, "wait", 4) && wait_done(&w, 1000) && w.st == 0);
     assert(log_has("called again"));
+    /* while it runs, the Bluetooth half is told so */
+    assert(send(fd2, "z", 1, 0) == 1); nap(100); assert(access(ACTIVE, F_OK) == 0);
     /* the unit ends Android Auto: the phone is let go */
     BULK->disable(&hc, ed_in); assert(closed_by_car(fd2) && wait_present(0, 2000)); close(fd2);
+    assert(access(ACTIVE, F_OK) != 0);
     /* cancels racing with data, many times: never two answers for one transfer */
     session(0); fd = phone(); assert(wait_present(1, 2000));
     for (i = 0; i < 3000; i++) {

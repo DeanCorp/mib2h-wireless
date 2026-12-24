@@ -64,6 +64,8 @@
 #define SESSION WLAA_DIR "/wlaa.session"
 #define OFF     WLAA_DIR "/wlaa.off"
 #define LOGFILE WLAA_DIR "/wlaa.log"
+#define ACTIVE  WLAA_DIR "/wlaa.active"   /* the time, while Android Auto runs: no new offer to the phone */
+#define SOCK_BUF (128 * 1024)     /* the most the unit gives (seen in the hook log) */
 #define SESSION_S 90
 #define LOG_CAP (512 * 1024)
 #define SLOTS 8
@@ -501,12 +503,14 @@ static int session_fresh(void)
 static int open_listener(void)
 {
     struct sockaddr_in a;
-    int one = 1, s;
+    int one = 1, buf = SOCK_BUF, s;
     if (!hotspot_ip()) return -1;
     s = socket(AF_INET, SOCK_STREAM, 0);
     if (s < 0) return -1;
     fcntl(s, F_SETFD, FD_CLOEXEC);
     setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
+    setsockopt(s, SOL_SOCKET, SO_RCVBUF, &buf, sizeof buf);   /* before listen: the window is agreed at connect */
+    setsockopt(s, SOL_SOCKET, SO_SNDBUF, &buf, sizeof buf);
     memset(&a, 0, sizeof a);
     a.sin_family = AF_INET;
     a.sin_port = htons(ap_port);
@@ -537,6 +541,16 @@ static int accept_phone(int s)
     return fd;
 }
 
+static void write_active(void)
+{
+    char b[32];
+    int n = snprintf(b, sizeof b, "%ld\n", (long)(now_ms() / 1000));
+    int fd = open(ACTIVE, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd < 0) return;
+    if (write(fd, b, n) < 0) { /* the phone may then be offered a second connection */ }
+    close(fd);
+}
+
 static void write_ready(void)
 {
     char b[64];
@@ -551,13 +565,16 @@ static void write_ready(void)
  * session that had started, or -1. *started: the unit really talked to it. */
 static int serve_phone(int fd, int s, int *started)
 {
-    int64_t since = now_ms(), report = since, away = 0;
+    int64_t since = now_ms(), report = since, away = 0, last_rx = since, beat = 0, gap, worst = 0;
+    int stalls = 0, got = 0;
+    socklen_t blen = sizeof got;
     const char *why = NULL, *lost;
     int next = -1, closed, calls = 1;
     uint32_t outb, inb, last_out = 0, last_in = 0;
     rx_head = rx_len = 0;
     set_stream(fd);
-    lg("phone connected over the hotspot");
+    getsockopt(fd, SOL_SOCKET, SO_RCVBUF, &got, &blen);
+    lg("phone connected over the hotspot (receive buffer %d)", got);
     plug();
     while (!why) {
         struct pollfd p[2];
@@ -580,7 +597,18 @@ static int serve_phone(int fd, int s, int *started)
             uint32_t tail = (rx_head + rx_len) % RX_CAP;
             uint32_t room = RX_CAP - rx_len, k = RX_CAP - tail < room ? RX_CAP - tail : room;
             ssize_t n = recv(fd, rx + tail, k, 0);
-            if (n > 0) rx_len += (uint32_t)n;
+            if (n > 0) {
+                rx_len += (uint32_t)n;
+                gap = now_ms() - last_rx; last_rx += gap;
+                if (gap > worst) worst = gap;
+                if (gap > 250) stalls++;
+                if (last_rx - beat >= 1000) {
+                    int run;
+                    beat = last_rx;
+                    pthread_mutex_lock(&mx); run = out_bytes > 0; pthread_mutex_unlock(&mx);
+                    if (run) write_active();
+                }
+            }
             else if (n == 0) lost = "the phone ended the connection";
             else if (errno != EINTR && errno != EAGAIN) lost = "the connection was lost";
         }
@@ -606,12 +634,15 @@ static int serve_phone(int fd, int s, int *started)
         if (!outb && now_ms() - since > WLAA_START_MS) why = "the unit did not start Android Auto";
         if (access(OFF, F_OK) == 0) why = "switched off";
         if (now_ms() - report >= 10000) {
-            lg("10 s: %lu bytes to the phone, %lu from it, %lu waiting", (unsigned long)(outb - last_out),
-               (unsigned long)(inb - last_in), (unsigned long)rx_len);
+            lg("10 s: %lu bytes to the phone, %lu from it, %lu waiting; longest silence %ld ms, %d over 250 ms",
+               (unsigned long)(outb - last_out), (unsigned long)(inb - last_in), (unsigned long)rx_len,
+               (long)worst, stalls);
+            worst = 0; stalls = 0;
             last_out = outb; last_in = inb; report = now_ms();
         }
     }
     pthread_mutex_lock(&mx); *started = out_bytes > 0 && in_bytes > 0; pthread_mutex_unlock(&mx);
+    unlink(ACTIVE);
     unplug(why);
     if (fd >= 0) close_stream(fd);
     nap(WLAA_GONE_MS);

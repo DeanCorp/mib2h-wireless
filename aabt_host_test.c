@@ -89,6 +89,16 @@ int main(void)
         *(uint16_t *)(ev + 8) = sizeof good; *(uint8_t **)(ev + 0xc) = good; rf_callback(chan_mem, ev); assert(SAYS("joined"));
         *(uint16_t *)(ev + 8) = sizeof bad; *(uint8_t **)(ev + 0xc) = bad; rf_callback(chan_mem, ev); assert(SAYS("REFUSED"));
         told_at.tv_sec -= 36; rf_callback(chan_mem, ev); assert(SAYS("SWITCH ON THE HOTSPOT"));
+        {   /* a running session gets no second offer; an old mark does not count */
+            char at[32]; struct timespec t; int before;
+            clock_gettime(CLOCK_MONOTONIC, &t);
+            tx_busy = 0; ev[0] = 2; before = fake_send_calls;
+            snprintf(at, sizeof at, "%ld\n", (long)t.tv_sec); put_file(ACTIVE, at);
+            rf_callback(chan_mem, ev); assert(fake_send_calls == before);
+            snprintf(at, sizeof at, "%ld\n", (long)t.tv_sec - 20); put_file(ACTIVE, at);
+            rf_callback(chan_mem, ev); assert(fake_send_calls == before + 1);
+            unlink(ACTIVE);
+        }
         put_file(STATUS, "x"); fake_hotspot = -1; tx_busy = 0; ev[0] = 2; rf_callback(chan_mem, ev); assert(SAYS("switched on in the unit's Wi-Fi menu?"));
     }
     /* the name and the key never reach the log */

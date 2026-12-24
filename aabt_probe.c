@@ -49,6 +49,7 @@
 #define WLAA_DIR "/tmp"
 #endif
 #define READY   WLAA_DIR "/wlaa.ready"      /* the USB half: "<hotspot address> <port>" */
+#define ACTIVE  WLAA_DIR "/wlaa.active"     /* the USB half: when Android Auto last had data */
 #define SESSION WLAA_DIR "/wlaa.session"    /* us: seconds since start of the last hand-over */
 #define STATUS  WLAA_DIR "/aabt.status"     /* one line for the green menu */
 #ifndef AP_CFG
@@ -231,6 +232,22 @@ static void put_file(const char *path, const char *text)
 }
 
 /* Is the USB half listening, and where. Asked again for every phone. */
+/* Android Auto is running over Wi-Fi (data in the last 5 s). Golf, 2026-12-24:
+ * the phone opened this channel again in the middle of a session; offered the
+ * hotspot again, it made a second connection and the working one was lost. */
+static int session_running(void)
+{
+    struct timespec t;
+    long at = 0;
+    int ok;
+    FILE *f = fopen(ACTIVE, "r");
+    if (!f) return 0;
+    ok = fscanf(f, "%ld", &at) == 1;
+    fclose(f);
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return ok && at <= (long)t.tv_sec && (long)t.tv_sec - at <= 5;
+}
+
 static int read_ready(void)
 {
     char b[64], ip[32];
@@ -356,6 +373,7 @@ static void rf_callback(void *chan, uint8_t *p)
         lg("channel open");
         tx_busy = 0;
         if (!read_ready()) { lg("the USB half is not running: nothing sent"); break; }
+        if (session_running()) { lg("Android Auto is already running: no new offer"); break; }
         if (hotspot_on() != 1) put_file(STATUS, HOTSPOT_ASK);
         n = build_start_request(f);
         lg_hex("WifiStartRequest", f, n);

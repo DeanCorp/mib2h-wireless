@@ -23,7 +23,7 @@ cp $A/devu-wlaa.so $SO 2>/dev/null
 S1=`wc -c < $A/devu-wlaa.so | sed 's/ //g'`
 S2=`wc -c < $SO 2>/dev/null | sed 's/ //g'`
 if [ "$S1" != "$S2" ]; then rm -f $SO; echo "Could not copy the driver to memory. Nothing started."; exit 1; fi
-rm -f /tmp/wlaa.ready /tmp/wlaa.off /tmp/wlaa.session
+rm -f /tmp/wlaa.ready /tmp/wlaa.off /tmp/wlaa.session /tmp/wlaa.active
 : > /tmp/wlaa.loaded
 if ! mount -T io-usb -o "ioport=0,irq=0,apif=$AP_IF,apport=$AP_PORT" $SO $USB_NODE; then
     rm -f /tmp/wlaa.loaded; echo "The USB system did not take the driver. Nothing started."; exit 1
