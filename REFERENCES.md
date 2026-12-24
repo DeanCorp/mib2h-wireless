@@ -26,13 +26,30 @@ its component repos:
 [congobg/MHI2Q_WiFi_CarPlay](https://github.com/congobg/MHI2Q_WiFi_CarPlay) lists wireless Android Auto too, but for
 the Qualcomm units (MHI2Q), under PolyForm Noncommercial, which doesn't mix with our GPL-3.0: ideas only, no code.
 
-## CarPlay only (need an iPhone to test)
+Its successor, [congobg/Audi_WiFi_SmartPhone_AltScreen](https://github.com/congobg/Audi_WiFi_SmartPhone_AltScreen),
+says it covers MHI2 (our kind of unit) as well, with wireless CarPlay **and** Android Auto. It has no licence: ideas only.
 
-| Project | Licence | Useful for |
-|---|---|---|
-| [emotional-lau/Audi-MHI2-Wireless-CarPlay](https://github.com/emotional-lau/Audi-MHI2-Wireless-CarPlay) | GPL-3.0 | long drives over the car's own hotspot on an Audi `P0916`; hotspot details read live; falls back to stock when `/dev/ooc/startup` isn't normal |
-| [chrzanowy/mhi2-wireless-carplay](https://github.com/chrzanowy/mhi2-wireless-carplay) | GPL-3.0 | VW `MU1161`; `MU1367` (ours) is experimental there |
-| [tayler-king/r8-wireless-carplay](https://github.com/tayler-king/r8-wireless-carplay) | GPL-3.0 | Audi R8 `P5099`: hotspot and Bluetooth hand-off |
+## CarPlay (the next goal after Android Auto)
+
+Owner, 2026-12-24: support wireless CarPlay soon if the Android Auto test works; same features on both where possible.
+
+| Project | Licence | State | Useful for |
+|---|---|---|---|
+| [tomasz-twardzicki/MHI2-Carplay-Maps](https://github.com/tomasz-twardzicki/MHI2-Carplay-Maps) | GPL-3.0 | wireless releases (v1.6.x, v1.7.0-e) run in a car on `MU1367`, **our firmware** | the closest match. v1.6.x uses closed parts from omonob: check every file's source before using it |
+| [chrzanowy/mhi2-wireless-carplay](https://github.com/chrzanowy/mhi2-wireless-carplay) | GPL-3.0 | daily use on `P4512_1` (`MU1161`); its `MU1367` profile hasn't run in a car | own receiver with full source, one profile folder per firmware. It says `P4521` has the same `btstack` and interface as its `K4525_1` profile |
+| [emotional-lau/Audi-MHI2-Wireless-CarPlay](https://github.com/emotional-lau/Audi-MHI2-Wireless-CarPlay) | GPL-3.0 | car-tested on Audi `P0916`, 3 h 23 min without a drop | uses the factory CarPlay receiver over the car's hotspot; steps aside for a cable; stays stock when `/dev/ooc/startup` isn't normal |
+| [tayler-king/r8-wireless-carplay](https://github.com/tayler-king/r8-wireless-carplay) | GPL-3.0 | runs on Audi R8 `P5099` | hotspot and Bluetooth hand-off |
+| [luka-dev/mib2q-carplay-rgi](https://github.com/luka-dev/mib2q-carplay-rgi) | GPL-3.0 | runs on MHI2Q | the protocol stages (other unit type) |
+| [chefranov/mhi2-au37x-carplay](https://github.com/chefranov/mhi2-au37x-carplay) | own terms, read first | opt-in beta on Audi A3 and Q2 | ideas for the A3 |
+| [omonob/VW-MHI2-Wireless-Carplay-Maps](https://github.com/omonob/VW-MHI2-Wireless-Carplay-Maps) | GPL-3.0 label, no source | public experimental release | its documents only, never its binaries |
+| [joeyQuery/MHI2-wirelessCarPlay](https://github.com/joeyQuery/MHI2-wirelessCarPlay) | none | says it doesn't work end to end yet | its notes only |
+
+What CarPlay shares with Android Auto, so build it once: the Bluetooth wrapper, the hotspot details, the firewall
+opening, the list of allowed phones, and the green-menu switches. Only one library can own `btstack`, so both services
+go into the same one. What is separate: CarPlay's own Bluetooth handshake with Apple's chip in the unit, and its receiver.
+
+Limits: testing needs someone with an iPhone. Only for units whose own CarPlay is already active: nothing here
+unlocks CarPlay.
 
 ## Plan for step 2
 
@@ -40,4 +57,6 @@ the Qualcomm units (MHI2Q), under PolyForm Noncommercial, which doesn't mix with
 2. **Install, switch off and remove from the green menu, like step 1** (owner, 2026-12-24): no shell, no editing files
    on a computer. The installer makes the edits itself, checks file system and backup first, and undoes them.
 3. Put the wrapper in `/eso/bin/PhoneCustomer/btstack`, as they do, so the factory `btstack` is never replaced.
-4. Credit them in the source files and keep GPL-3.0 notices. The hotspot key is never logged.
+4. Leave room for CarPlay from the start: one Bluetooth library, one set of switches (Android Auto, CarPlay), each off
+   by default.
+5. Credit them in the source files and keep GPL-3.0 notices. The hotspot key is never logged.
