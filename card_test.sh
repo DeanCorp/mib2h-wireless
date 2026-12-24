@@ -11,7 +11,7 @@ unit()
     rm -rf /mnt/app/eso /fs /net/rcc/dev/shmem /tmp/aabt* /tmp/sim_free
     mkdir -p /mnt/app/eso/bin/apps /mnt/app/eso/hmi/engdefs /net/rcc/dev/shmem ${1:-/fs/sda0}
     CARD=${1:-/fs/sda0}; D=$CARD/aabt
-    cp -R /w/dist/aabt-step1/. $CARD/
+    cp -R /w/dist/aabt-step2/. $CARD/
     { echo '#!/bin/sh'; echo 'echo "factory preload=$LD_PRELOAD on=$AABT_ON args=$*"; exit 0'; } > $B
     n=$((1846503 - `wc -c < $B`)); head -c $n /dev/zero >> $B; chmod 755 $B
     echo "Current train = 'MHI2_ER_VWG13_P4521_2'" > /net/rcc/dev/shmem/version.txt

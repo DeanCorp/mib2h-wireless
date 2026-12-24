@@ -1,10 +1,10 @@
-# Wireless Android Auto test, step 1 (P4521 Golf only). Copied to the unit by the card's
+# Wireless Android Auto test, step 2a (P4521 Golf only). Copied to the unit by the card's
 # software update (nothing else is); install.sh points it at the card it runs from.
 screen AABluetoothTest Main
 
 keyValue
     value   String sys 0x00000000 0
-    label   "Wireless Android Auto test (Bluetooth step 1)"
+    label   "Wireless Android Auto test (step 2a: Wi-Fi)"
     poll    0
 
 script

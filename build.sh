@@ -1,6 +1,6 @@
 #!/bin/bash
-# Builds the wireless Android Auto Bluetooth test (step 1) into
-# dist/aabt-step1/ (copy its CONTENTS to the card root) and a zip beside it.
+# Builds the wireless Android Auto Bluetooth test (step 2a) into
+# dist/aabt-step2/ (copy its CONTENTS to the card root) and a zip beside it.
 # TEST ONLY, P4521 Golf. Never part of a release build.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -14,7 +14,7 @@ docker run --rm --platform=linux/amd64 -v "$ROOT":/work -w /work qnx65-armv7-too
   $P-gcc -O2 -Wall -Wextra -Werror -shared -fPIC experiments/wireless_direct/aabt_probe.c \
       -Wl,--exclude-libs,ALL -lsocket -o build/aabt/libaabt_probe.so
   $P-strip --strip-debug build/aabt/libaabt_probe.so'
-OUT=dist/aabt-step1; rm -rf "$OUT"; mkdir -p "$OUT/aabt"
+OUT=dist/aabt-step2; rm -rf "$OUT"; mkdir -p "$OUT/aabt"
 mkdir -p "$OUT/aabt/GEM"
 cp -R experiments/wireless_direct/card/. "$OUT/aabt/"; mv "$OUT/aabt/aabt.esd" "$OUT/aabt/GEM/aabt.esd"
 cp "$OUT/aabt/GEM/aabt.esd" scripts/lib_app_mount.sh build/aabt/libaabt_probe.so "$OUT/aabt/"
@@ -26,5 +26,5 @@ python3 tools/check_scripts.py "$OUT/aabt"
 python3 tools/unit_shell_lint.py "$OUT/aabt"
 python3 experiments/wireless_direct/make_metainfo.py "$OUT" "$(date +%y%m%d%H%M)"
 docker run --rm --platform linux/amd64 -v "$ROOT":/w:ro mib-unit-sim:3 sh /w/experiments/wireless_direct/card_test.sh
-(cd "$OUT" && rm -f ../aabt-step1.zip && zip -qr -X ../aabt-step1.zip . -x '*.DS_Store')
-ls -l "$OUT/aabt" dist/aabt-step1.zip
+(cd "$OUT" && rm -f ../aabt-step2.zip && zip -qr -X ../aabt-step2.zip . -x '*.DS_Store')
+ls -l "$OUT/aabt" dist/aabt-step2.zip
