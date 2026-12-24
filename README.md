@@ -3,6 +3,8 @@
 **Only for the owner's Golf (`MHI2_ER_VWG13_P4521`, btstack 1846503 bytes).**
 Never in a release. The install refuses any other unit or btstack.
 
+Other projects and the plan for step 2: [REFERENCES.md](REFERENCES.md).
+
 What it does: adds an "Android Auto Wireless" service to the car's own
 Bluetooth (the way wireless cars announce it). When the phone opens it, the
 car sends the hotspot address and port (`WifiStartRequest`) and logs what
