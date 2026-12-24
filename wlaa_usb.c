@@ -1,0 +1,806 @@
+/*
+ * wlaa_usb.c - wireless Android Auto, step 2b (TEST ONLY): devu-wlaa.so.
+ *
+ * A driver for the unit's io-usb with no hardware behind it. It listens on the
+ * car's hotspot; when a phone that has just been through the Bluetooth step
+ * (aabt_probe.c) connects, a USB phone already in Android Auto accessory mode
+ * (18d1:2d00) appears on the unit, and its two bulk pipes carry the phone's
+ * TCP stream. The unit starts its own Android Auto as with a cable, so the
+ * cluster map hook has nothing to know about. When the phone goes, the device
+ * is unplugged.
+ *
+ * C port of the design of devu-vaa, korhojoa/qnx650-rpi-drivers rust/vchiq/vusb
+ * (Copyright 2026 korhojoa, Apache-2.0), changed: the connection comes first
+ * and the device second, no policy files, one phone at a time.
+ *
+ * Loaded by wlaa_start.sh only, never at boot; a restart clears it. It is
+ * never unloaded: /tmp/wlaa.off makes it unplug and stop listening.
+ * Log: /tmp/wlaa.log (512 KB cap). No phone data is logged.
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdarg.h>
+#include <unistd.h>
+#include <fcntl.h>
+#include <errno.h>
+#include <poll.h>
+#include <signal.h>
+#include <time.h>
+#include <pthread.h>
+#include <sys/stat.h>
+#include <sys/types.h>
+#include <sys/socket.h>
+#include <sys/time.h>
+#include <netinet/in.h>
+#include <netinet/tcp.h>
+#include <arpa/inet.h>
+#include "wlaa_ddk.h"
+#ifndef WLAA_HOST_TEST
+#include <sys/mman.h>
+#include <sys/neutrino.h>
+#include <sys/ioctl.h>
+#include <net/if.h>
+#endif
+
+#ifndef WLAA_DIR
+#define WLAA_DIR "/tmp"
+#endif
+#ifndef WLAA_START_MS
+#define WLAA_START_MS 25000       /* how long the unit may take to start Android Auto */
+#endif
+#ifndef WLAA_GONE_MS
+#define WLAA_GONE_MS 1500         /* the unit waits 750 ms before it believes a removal */
+#endif
+#define READY   WLAA_DIR "/wlaa.ready"
+#define SESSION WLAA_DIR "/wlaa.session"
+#define OFF     WLAA_DIR "/wlaa.off"
+#define LOGFILE WLAA_DIR "/wlaa.log"
+#define SESSION_S 90
+#define LOG_CAP (512 * 1024)
+#define SLOTS 8
+#define MAX_STAGES 256
+#define MAX_XFER (128 * 1024)
+#define RX_CAP (256 * 1024)
+#define MAX_NO_STARTS 3
+
+/* ---- log --------------------------------------------------------------- */
+static pthread_mutex_t log_mx = PTHREAD_MUTEX_INITIALIZER;
+
+static int64_t now_ms(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
+static void lg(const char *fmt, ...)
+{
+    char line[400];
+    struct stat st;
+    va_list ap;
+    int n, fd;
+    int64_t t = now_ms();
+    n = snprintf(line, sizeof line, "[%5ld.%03d] ", (long)(t / 1000), (int)(t % 1000));
+    va_start(ap, fmt);
+    n += vsnprintf(line + n, sizeof line - n - 1, fmt, ap);
+    va_end(ap);
+    if (n > (int)sizeof line - 2) n = sizeof line - 2;
+    line[n++] = '\n';
+    pthread_mutex_lock(&log_mx);
+    if (stat(LOGFILE, &st) != 0 || st.st_size < LOG_CAP) {
+        fd = open(LOGFILE, O_WRONLY | O_CREAT | O_APPEND, 0644);
+        if (fd >= 0) {
+            if (write(fd, line, n) < 0) { /* nothing to do */ }
+            close(fd);
+        }
+    }
+    pthread_mutex_unlock(&log_mx);
+}
+
+/* ---- what the virtual phone says about itself --------------------------- */
+static const uint8_t d_device[18] = { 18, 1, 0, 2, 0, 0, 0, 64, 0xd1, 0x18, 0x00, 0x2d, 0, 1, 1, 2, 3, 1 };
+static const uint8_t d_config[32] = {
+    9, 2, 32, 0, 1, 1, 0, 0x80, 0xfa,
+    9, 4, 0, 0, 2, 0xff, 0xff, 0, 0,
+    7, 5, 0x81, 2, 0, 2, 0,
+    7, 5, 0x01, 2, 0, 2, 0 };
+static const uint8_t d_lang[4] = { 4, 3, 9, 4 };
+static const char *const d_str[3] = { "Android", "Android Auto wireless", "WLAA0001" };
+
+struct setup { uint8_t type, req; uint16_t value, index, length; };
+
+static int control_in(const struct setup *s, uint8_t *out, int cap)
+{
+    uint8_t tmp[64];
+    const uint8_t *src = NULL;
+    const char *p;
+    int n = 0;
+    if (s->type == 0xc0 && s->req == 51) {              /* accessory protocol version 2 */
+        tmp[0] = 2; tmp[1] = 0; src = tmp; n = 2;
+    } else if (s->req == 6 && (s->type & 0x60) == 0) {
+        switch (s->value >> 8) {
+        case 1: src = d_device; n = sizeof d_device; break;
+        case 2: src = d_config; n = sizeof d_config; break;
+        case 3:
+            if ((s->value & 0xff) == 0) { src = d_lang; n = sizeof d_lang; }
+            else if ((s->value & 0xff) <= 3) {
+                for (n = 2, p = d_str[(s->value & 0xff) - 1]; *p; p++) { tmp[n++] = (uint8_t)*p; tmp[n++] = 0; }
+                tmp[0] = (uint8_t)n; tmp[1] = 3; src = tmp;
+            }
+            break;
+        }
+    } else if (s->req == 8 && s->type == 0x80) {        /* current configuration */
+        tmp[0] = 1; src = tmp; n = 1;
+    } else if (s->req == 0 && (s->type & 0xe0) == 0x80) { /* status */
+        tmp[0] = tmp[1] = 0; src = tmp; n = 2;
+    }
+    if (n > s->length) n = s->length;
+    if (n > cap) n = cap;
+    if (n > 0) memcpy(out, src, n);
+    return n;
+}
+
+/* ---- the unit's buffers are physical addresses --------------------------- */
+#ifndef WLAA_HOST_TEST
+static uint8_t *map_buf(uintptr_t phys, uint32_t len, void **base, size_t *mlen)
+{
+    uint32_t off = phys & 0xfff;
+    *mlen = (off + len + 0xfff) & ~0xfffu;
+    *base = mmap64(NULL, *mlen, PROT_READ | PROT_WRITE | PROT_NOCACHE, MAP_SHARED | MAP_PHYS,
+                   NOFD, (off64_t)(phys & ~(uintptr_t)0xfff));
+    return *base == MAP_FAILED ? NULL : (uint8_t *)*base + off;
+}
+static void unmap_buf(void *base, size_t mlen) { munmap(base, mlen); }
+#else
+static uint8_t *map_buf(uintptr_t phys, uint32_t len, void **base, size_t *mlen);
+static void unmap_buf(void *base, size_t mlen);
+static int hotspot_ip(void);
+static int peer_ok(struct in_addr p);
+#endif
+
+/* ---- transfers ------------------------------------------------------------ */
+struct xfer {
+    void *urb;                      /* NULL: slot free */
+    uint64_t seq;
+    uint32_t total;
+    int nst, ready;
+    uint8_t *data;                  /* OUT: the bytes, copied while the unit's buffer is ours */
+    struct { uintptr_t phys; uint32_t len; } st[MAX_STAGES];
+};
+static struct xfer in_x[SLOTS], out_x[SLOTS];
+static uint64_t next_seq = 1;
+static pthread_mutex_t mx = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t cv = PTHREAD_COND_INITIALIZER;
+/* Transfers being handed back right now: an abort waits for its own. */
+static struct { void *urb; pthread_t who; } handing[SLOTS * 2 + 4];
+
+static struct w_hc *the_hc;
+static int up;                      /* the rest: under mx */
+static int plugged, change_pending;
+static int data_fd = -1;
+static uint32_t stream_gen;         /* +1 for every phone connection */
+static uint32_t out_bytes, in_bytes;
+static int pipe_closed;
+static uint32_t frame;
+static struct setup cur_setup;
+static int setup_logged;
+
+static void put32(void *p, int off, uint32_t v) { *(volatile uint32_t *)((uint8_t *)p + off) = v; }
+
+/* Never called with mx held: io-usb may submit the next transfer from here. */
+static void hand_back(void *urb, uint32_t bytes, uint32_t status)
+{
+    void (*cb)(void *);
+    put32(urb, W_URB_ALEN, bytes);
+    put32(urb, W_URB_STATUS, status);
+    memcpy(&cb, (uint8_t *)urb + W_URB_CALLBACK, sizeof cb);
+    if (cb) cb(urb);
+}
+
+/* mx held: takes the transfer out of its slot; exactly one caller gets it. */
+static void *take(struct xfer *x)
+{
+    void *urb = x->urb;
+    size_t i;
+    x->urb = NULL;
+    for (i = 0; i < sizeof handing / sizeof handing[0]; i++)
+        if (!handing[i].urb) { handing[i].urb = urb; handing[i].who = pthread_self(); break; }
+    return urb;
+}
+
+/* mx not held. */
+static void finish(void *urb, uint32_t bytes, uint32_t status)
+{
+    size_t i;
+    hand_back(urb, bytes, status);
+    pthread_mutex_lock(&mx);
+    for (i = 0; i < sizeof handing / sizeof handing[0]; i++)
+        if (handing[i].urb == urb && pthread_equal(handing[i].who, pthread_self())) { handing[i].urb = NULL; break; }
+    pthread_cond_broadcast(&cv);
+    pthread_mutex_unlock(&mx);
+}
+
+static struct xfer *find(struct xfer *t, void *urb)
+{
+    int i;
+    for (i = 0; i < SLOTS; i++) if (t[i].urb == urb) return &t[i];
+    return NULL;
+}
+
+static struct xfer *oldest(struct xfer *t)
+{
+    struct xfer *b = NULL;
+    int i;
+    for (i = 0; i < SLOTS; i++)
+        if (t[i].urb && t[i].ready && (!b || t[i].seq < b->seq)) b = &t[i];
+    return b;
+}
+
+static int flush(struct xfer *t)
+{
+    void *urbs[SLOTS];
+    uint8_t *old[SLOTS];
+    int i, n = 0;
+    pthread_mutex_lock(&mx);
+    for (i = 0; i < SLOTS; i++)
+        if (t[i].urb) { old[n] = t[i].data; t[i].data = NULL; urbs[n++] = take(&t[i]); }
+    pthread_mutex_unlock(&mx);
+    for (i = 0; i < n; i++) { free(old[i]); finish(urbs[i], 0, W_ST_ERROR); }
+    return n;
+}
+
+/* One stage of a bulk transfer; returns a status, W_ST_OK = accepted. */
+static uint32_t submit(int is_in, void *urb, uintptr_t phys, uint32_t len, int last)
+{
+    struct xfer *t = is_in ? in_x : out_x, *x;
+    uint32_t rc = W_ST_OK;
+    int i;
+    pthread_mutex_lock(&mx);
+    if (!plugged) { pthread_mutex_unlock(&mx); return W_ST_ERROR; }
+    x = find(t, urb);
+    if (!x) {
+        x = find(t, NULL);
+        if (!x) { pthread_mutex_unlock(&mx); return W_ST_NOMEM; }
+        x->urb = urb; x->seq = next_seq++; x->total = 0; x->nst = 0; x->ready = 0; x->data = NULL;
+    }
+    if (x->ready || x->nst == MAX_STAGES || len > MAX_XFER - x->total) rc = W_ST_ERROR;
+    else {
+        x->st[x->nst].phys = phys; x->st[x->nst].len = len; x->nst++;
+        x->total += len;
+    }
+    if (rc == W_ST_OK && last) {
+        if (!is_in) {
+            uint32_t off = 0;
+            x->data = malloc(x->total);
+            if (!x->data) rc = W_ST_NOMEM;
+            for (i = 0; rc == W_ST_OK && i < x->nst; i++) {
+                void *base; size_t mlen;
+                uint8_t *p = map_buf(x->st[i].phys, x->st[i].len, &base, &mlen);
+                if (!p) { rc = W_ST_ERROR; break; }
+                memcpy(x->data + off, p, x->st[i].len);
+                off += x->st[i].len;
+                unmap_buf(base, mlen);
+            }
+        }
+        if (rc == W_ST_OK) { x->ready = 1; pthread_cond_broadcast(&cv); }
+    }
+    if (rc != W_ST_OK) { free(x->data); x->data = NULL; x->urb = NULL; }
+    pthread_mutex_unlock(&mx);
+    return rc;
+}
+
+/* ---- plugging and unplugging ---------------------------------------------- */
+static void rescan(void)
+{
+#ifndef WLAA_HOST_TEST
+    if (the_hc && the_hc->coid > 0) MsgSendPulse(the_hc->coid, -1, 1, 0);
+#endif
+}
+
+static void nap(int ms)
+{
+    struct timespec t = { ms / 1000, (ms % 1000) * 1000000L };
+    nanosleep(&t, NULL);
+}
+
+static void plug(void)
+{
+    int i, waiting = 1;
+    pthread_mutex_lock(&mx);
+    out_bytes = in_bytes = 0; pipe_closed = 0; setup_logged = 0;
+    plugged = 1; change_pending = 1;
+    pthread_mutex_unlock(&mx);
+    lg("virtual phone plugged in");
+    for (i = 0; i < 10 && waiting; i++) {
+        rescan();
+        nap(100);
+        pthread_mutex_lock(&mx); waiting = change_pending; pthread_mutex_unlock(&mx);
+    }
+    if (waiting) lg("the USB system has not looked at the new device yet");
+}
+
+static void unplug(const char *why)
+{
+    int i, fd, was;
+    pthread_mutex_lock(&mx);
+    was = plugged;
+    fd = data_fd; data_fd = -1; stream_gen++;
+    plugged = 0;
+    if (was) change_pending = 1;
+    if (fd >= 0) shutdown(fd, SHUT_RDWR);     /* wakes the sender; it no longer uses fd after this lock */
+    pthread_cond_broadcast(&cv);
+    pthread_mutex_unlock(&mx);
+    if (!was && fd < 0) return;
+    lg("virtual phone unplugged: %s (to phone %lu, from phone %lu bytes)", why,
+       (unsigned long)out_bytes, (unsigned long)in_bytes);
+    flush(in_x); flush(out_x);
+    for (i = 0; i < 6; i++) { rescan(); nap(50); }
+}
+
+/* ---- the unit -> the phone -------------------------------------------------- */
+static pthread_mutex_t send_mx = PTHREAD_MUTEX_INITIALIZER;   /* held while a socket is in use for sending */
+
+static int send_all(int fd, uint32_t gen, const uint8_t *p, uint32_t n)
+{
+    int stalls = 0, cur;
+    while (n) {
+        ssize_t k = send(fd, p, n, 0);
+        if (k > 0) { p += k; n -= (uint32_t)k; stalls = 0; continue; }
+        if (k < 0 && errno == EINTR) continue;
+        if (k < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == ETIMEDOUT)) {
+            pthread_mutex_lock(&mx); cur = gen == stream_gen; pthread_mutex_unlock(&mx);
+            if (cur && ++stalls <= 20) continue;       /* 20 x 500 ms */
+        }
+        return 0;
+    }
+    return 1;
+}
+
+static void *out_thread(void *arg)
+{
+    (void)arg;
+    pthread_mutex_lock(&mx);
+    for (;;) {
+        struct xfer *x = oldest(out_x);
+        uint8_t *data;
+        uint32_t n, gen;
+        uint64_t seq;
+        int fd, ok;
+        if (!x || data_fd < 0) { pthread_cond_wait(&cv, &mx); continue; }
+        data = x->data; x->data = NULL; x->ready = 0;    /* the bytes are ours; the transfer stays cancellable */
+        n = x->total; seq = x->seq; fd = data_fd; gen = stream_gen;
+        pthread_mutex_unlock(&mx);
+        pthread_mutex_lock(&send_mx);
+        pthread_mutex_lock(&mx); ok = gen == stream_gen; pthread_mutex_unlock(&mx);
+        ok = ok && send_all(fd, gen, data, n);
+        pthread_mutex_unlock(&send_mx);
+        free(data);
+        pthread_mutex_lock(&mx);
+        if (gen == stream_gen) { if (ok) out_bytes += n; else shutdown(fd, SHUT_RDWR); }
+        if (x->urb && x->seq == seq) {
+            void *urb = take(x);
+            pthread_mutex_unlock(&mx);
+            finish(urb, ok ? n : 0, ok ? W_ST_OK : W_ST_ERROR);
+            pthread_mutex_lock(&mx);
+        }
+    }
+    return NULL;
+}
+
+/* ---- the phone -> the unit -------------------------------------------------- */
+static uint8_t rx[RX_CAP];
+static uint32_t rx_head, rx_len;     /* used by net_thread only */
+
+/* Hands waiting bytes to the oldest waiting read. Returns 1 if it did. */
+static int serve_in(void)
+{
+    struct xfer *x;
+    void *urb;
+    uint32_t n, off = 0, st = W_ST_OK;
+    int i;
+    pthread_mutex_lock(&mx);
+    x = oldest(in_x);
+    if (!x || !rx_len) { pthread_mutex_unlock(&mx); return 0; }
+    n = rx_len < x->total ? rx_len : x->total;
+    for (i = 0; i < x->nst && off < n; i++) {
+        uint32_t k = x->st[i].len < n - off ? x->st[i].len : n - off, a;
+        void *base; size_t mlen;
+        uint8_t *p = map_buf(x->st[i].phys, k, &base, &mlen);
+        if (!p) { st = W_ST_ERROR; break; }
+        a = RX_CAP - rx_head < k ? RX_CAP - rx_head : k;
+        memcpy(p, rx + rx_head, a);
+        memcpy(p + a, rx, k - a);
+        unmap_buf(base, mlen);
+        rx_head = (rx_head + k) % RX_CAP; rx_len -= k; off += k;
+    }
+    in_bytes += off;
+    urb = take(x);
+    pthread_mutex_unlock(&mx);
+    finish(urb, st == W_ST_OK ? n : 0, st);
+    return 1;
+}
+
+static struct in_addr my_ip;
+/* Facts of the unit, from units/<train>.conf through the mount options. */
+static char ap_if[16] = "uap0";
+static int ap_port = 7501;
+
+static void read_options(const char *o)
+{
+    const char *p;
+    if (!o) return;
+    if ((p = strstr(o, "apport=")) != NULL && atoi(p + 7) > 0 && atoi(p + 7) < 65536) ap_port = atoi(p + 7);
+    if ((p = strstr(o, "apif=")) != NULL) {
+        size_t n = strcspn(p + 5, ", ");
+        if (n > 0 && n < sizeof ap_if) { memcpy(ap_if, p + 5, n); ap_if[n] = 0; }
+    }
+}
+
+#ifndef WLAA_HOST_TEST
+static int hotspot_ip(void)
+{
+    struct ifreq ifr;
+    int ok, s = socket(AF_INET, SOCK_DGRAM, 0);
+    if (s < 0) return 0;
+    memset(&ifr, 0, sizeof ifr);
+    memcpy(ifr.ifr_name, ap_if, sizeof ap_if <= sizeof ifr.ifr_name ? sizeof ap_if : sizeof ifr.ifr_name);
+    ok = ioctl(s, SIOCGIFADDR, &ifr) == 0;
+    if (ok) my_ip = ((struct sockaddr_in *)&ifr.ifr_addr)->sin_addr;
+    close(s);
+    return ok && my_ip.s_addr != 0;
+}
+static int peer_ok(struct in_addr p)     /* on the hotspot, and not the unit itself (its MirrorLink asks here too) */
+{
+    return p.s_addr != my_ip.s_addr && ((p.s_addr ^ my_ip.s_addr) & htonl(0xffffff00)) == 0;
+}
+#endif
+
+/* The Bluetooth side writes the time (seconds since start) at which it gave a
+ * phone the hotspot's details. */
+static int session_fresh(void)
+{
+    char b[32];
+    long t, now = (long)(now_ms() / 1000);
+    int n, fd = open(SESSION, O_RDONLY);
+    if (fd < 0) return 0;
+    n = (int)read(fd, b, sizeof b - 1);
+    close(fd);
+    if (n <= 0) return 0;
+    b[n] = 0;
+    t = strtol(b, NULL, 10);
+    return t > 0 && t <= now && now - t <= SESSION_S;
+}
+
+static int open_listener(void)
+{
+    struct sockaddr_in a;
+    int one = 1, s;
+    if (!hotspot_ip()) return -1;
+    s = socket(AF_INET, SOCK_STREAM, 0);
+    if (s < 0) return -1;
+    fcntl(s, F_SETFD, FD_CLOEXEC);
+    setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
+    memset(&a, 0, sizeof a);
+    a.sin_family = AF_INET;
+    a.sin_port = htons(ap_port);
+    a.sin_addr = my_ip;
+    if (bind(s, (struct sockaddr *)&a, sizeof a) != 0 || listen(s, 4) != 0) {
+        int e = errno;
+        close(s);
+        errno = e;
+        return -1;
+    }
+    fcntl(s, F_SETFL, fcntl(s, F_GETFL) | O_NONBLOCK);
+    return s;
+}
+
+static int accept_phone(int s)
+{
+    struct sockaddr_in p;
+    socklen_t len = sizeof p;
+    struct timeval tv = { 0, 500000 };
+    int one = 1, fd = accept(s, (struct sockaddr *)&p, &len);
+    if (fd < 0) return -1;
+    if (!peer_ok(p.sin_addr)) { close(fd); return -1; }
+    if (!session_fresh()) { lg("connection refused: no Bluetooth step just before it"); close(fd); return -1; }
+    fcntl(fd, F_SETFD, FD_CLOEXEC);
+    fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) & ~O_NONBLOCK);
+    setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof one);
+    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
+    return fd;
+}
+
+static void write_ready(void)
+{
+    char b[64];
+    int n = snprintf(b, sizeof b, "%s %d\n", inet_ntoa(my_ip), ap_port);
+    int fd = open(READY, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd < 0) return;
+    if (write(fd, b, n) < 0) { /* the Bluetooth side then stays quiet */ }
+    close(fd);
+}
+
+/* One phone connection, from plug to unplug. Returns a newer connection of the
+ * phone that replaces it, or -1. *started: the unit really talked to it. */
+static int serve_phone(int fd, int s, int *started)
+{
+    int64_t since = now_ms(), report = since;
+    const char *why = NULL;
+    int next = -1, closed;
+    uint32_t outb, inb, last_out = 0, last_in = 0;
+    rx_head = rx_len = 0;
+    pthread_mutex_lock(&mx); data_fd = fd; stream_gen++; pthread_mutex_unlock(&mx);
+    lg("phone connected over the hotspot");
+    plug();
+    while (!why) {
+        struct pollfd p[2];
+        while (serve_in()) { }
+        p[0].fd = s; p[0].events = POLLIN; p[0].revents = 0;
+        p[1].fd = fd; p[1].events = POLLIN; p[1].revents = 0;
+        /* Bytes are waiting for the unit to read: look again soon. */
+        if (rx_len) {
+            struct timespec t;
+            clock_gettime(CLOCK_REALTIME, &t);
+            t.tv_nsec += 5 * 1000000L;
+            if (t.tv_nsec >= 1000000000L) { t.tv_nsec -= 1000000000L; t.tv_sec++; }
+            pthread_mutex_lock(&mx);
+            if (!oldest(in_x)) pthread_cond_timedwait(&cv, &mx, &t);
+            pthread_mutex_unlock(&mx);
+        }
+        if (poll(p, rx_len < RX_CAP ? 2 : 1, rx_len ? 0 : 200) < 0 && errno != EINTR) why = "poll failed";
+        if (p[1].revents) {
+            uint32_t tail = (rx_head + rx_len) % RX_CAP;
+            uint32_t room = RX_CAP - rx_len, k = RX_CAP - tail < room ? RX_CAP - tail : room;
+            ssize_t n = recv(fd, rx + tail, k, 0);
+            if (n > 0) rx_len += (uint32_t)n;
+            else if (n == 0) why = "the phone ended the connection";
+            else if (errno != EINTR && errno != EAGAIN) why = "the connection was lost";
+        }
+        if (p[0].revents && (next = accept_phone(s)) >= 0) why = "the phone connected again";
+        pthread_mutex_lock(&mx);
+        outb = out_bytes; inb = in_bytes; closed = pipe_closed;
+        pthread_mutex_unlock(&mx);
+        if (closed) why = "the unit ended Android Auto";
+        if (!outb && now_ms() - since > WLAA_START_MS) why = "the unit did not start Android Auto";
+        if (access(OFF, F_OK) == 0) why = "switched off";
+        if (now_ms() - report >= 10000) {
+            lg("10 s: %lu bytes to the phone, %lu from it, %lu waiting", (unsigned long)(outb - last_out),
+               (unsigned long)(inb - last_in), (unsigned long)rx_len);
+            last_out = outb; last_in = inb; report = now_ms();
+        }
+    }
+    pthread_mutex_lock(&mx); *started = out_bytes > 0 && in_bytes > 0; pthread_mutex_unlock(&mx);
+    unplug(why);
+    pthread_mutex_lock(&send_mx);          /* the sender is done with this socket */
+    close(fd);
+    pthread_mutex_unlock(&send_mx);
+    nap(WLAA_GONE_MS);
+    return next;
+}
+
+static void *net_thread(void *arg)
+{
+    int s = -1, fd = -1, no_start = 0, started, told = 0;
+    (void)arg;
+    for (;;) {
+        if (access(OFF, F_OK) == 0 || no_start >= MAX_NO_STARTS) {
+            if (fd >= 0) { close(fd); fd = -1; }
+            if (s >= 0) {
+                close(s); s = -1; unlink(READY);
+                lg(no_start >= MAX_NO_STARTS ? "RESULT: Android Auto did not start %d times: stopped until the next restart"
+                                             : "switched off", no_start);
+            }
+            nap(1000);
+            continue;
+        }
+        if (s < 0) {
+            s = open_listener();
+            if (s < 0) { if (!told++) lg("cannot listen on the hotspot yet: errno %d", errno); nap(2000); continue; }
+            told = 0;
+            lg("listening on the hotspot %s, port %d", ap_if, ap_port);
+            write_ready();
+        }
+        if (fd < 0) {
+            struct pollfd p;
+            p.fd = s; p.events = POLLIN; p.revents = 0;
+            if (poll(&p, 1, 500) <= 0) continue;
+            fd = accept_phone(s);
+            if (fd < 0) continue;
+        }
+        fd = serve_phone(fd, s, &started);
+        if (started) { no_start = 0; lg("RESULT: the unit and the phone talked Android Auto over Wi-Fi"); }
+        else no_start++;
+    }
+    return NULL;
+}
+
+/* ---- io-usb calls these ------------------------------------------------------ */
+static int start_thread(void *(*fn)(void *))
+{
+    pthread_t t;
+    pthread_attr_t a;
+    sigset_t all, old;
+    int rc;
+    sigfillset(&all);                    /* io-usb takes its signals in its main thread */
+    pthread_sigmask(SIG_SETMASK, &all, &old);
+    pthread_attr_init(&a);
+    pthread_attr_setdetachstate(&a, PTHREAD_CREATE_DETACHED);
+    pthread_attr_setstacksize(&a, 64 * 1024);
+    rc = pthread_create(&t, &a, fn, NULL);
+    pthread_attr_destroy(&a);
+    pthread_sigmask(SIG_SETMASK, &old, NULL);
+    return rc == 0;
+}
+
+static char cname[] = "wlaa";
+
+static uint32_t hc_init(struct w_hc *hc, uint32_t flags, char *args)
+{
+    (void)flags;
+    if (up) { lg("already loaded: refused"); return W_HC_FAIL; }
+    if (!hc->cname) hc->cname = cname;
+    hc->num_root_hubs = 1;
+    the_hc = hc;
+    up = 1;
+    read_options(args);
+    unlink(READY);
+    lg("devu-wlaa step 2b (%s %s)", __DATE__, __TIME__);
+    if (!start_thread(out_thread) || !start_thread(net_thread)) lg("thread not started");
+    return 0;
+}
+static uint32_t hc_shutdown(struct w_hc *hc)
+{
+    int fd;
+    (void)hc;
+    lg("shutdown");
+    unlink(READY);
+    fd = open(OFF, O_WRONLY | O_CREAT, 0644);
+    if (fd >= 0) close(fd);
+    unplug("driver shut down");
+    return 0;
+}
+static uint32_t hc_bus_state(struct w_hc *hc, uint32_t s) { (void)hc; (void)s; return 0; }
+static void *hc_dma_malloc(struct w_hc *hc, size_t n) { (void)hc; return malloc(n); }
+static uint32_t hc_dma_free(struct w_hc *hc, uint32_t *p, size_t n) { (void)hc; (void)n; free(p); return 0; }
+static uint32_t hc_set_feature(struct w_hc *hc, uint32_t port, uint32_t f)
+{
+    (void)hc; (void)port;
+    if (f == W_PORT_RESET) { pthread_mutex_lock(&mx); change_pending = 0; pthread_mutex_unlock(&mx); }
+    return 0;
+}
+static uint32_t hc_clear_feature(struct w_hc *hc, uint32_t port, uint32_t f) { (void)hc; (void)port; (void)f; return 0; }
+static uint32_t hc_port_status(struct w_hc *hc, uint32_t *changed)
+{
+    (void)hc;
+    pthread_mutex_lock(&mx); *changed = change_pending ? 1 : 0; pthread_mutex_unlock(&mx);
+    return 0;
+}
+static uint32_t hc_connected(struct w_hc *hc, uint32_t port)
+{
+    int c;
+    (void)hc; (void)port;
+    pthread_mutex_lock(&mx);
+    c = plugged;
+    if (!c) change_pending = 0;
+    pthread_mutex_unlock(&mx);
+    return c ? 0 : W_HC_FAIL;
+}
+static uint32_t hc_speed(struct w_hc *hc, uint32_t port) { (void)hc; (void)port; return W_SPEED_HIGH; }
+static uint32_t hc_frame(struct w_hc *hc) { (void)hc; return __sync_add_and_fetch(&frame, 1); }
+
+static uint8_t ed_addr(void *ed) { return *((volatile uint8_t *)ed + W_ED_ADDR); }
+static void ed_priv(void *ed, uintptr_t v) { void *p = (void *)v; memcpy((uint8_t *)ed + W_ED_PRIV, &p, sizeof p); }
+
+static uint32_t ep_enable(struct w_hc *hc, void *dd, void *ed)
+{
+    (void)hc; (void)dd;
+    ed_priv(ed, ed_addr(ed) ? ed_addr(ed) : 0x100);
+    return 0;
+}
+static uint32_t ep_disable(struct w_hc *hc, void *ed)
+{
+    uint8_t a = ed_addr(ed);
+    int n;
+    (void)hc;
+    ed_priv(ed, 0);
+    if (!(a & 0x0f)) return 0;
+    n = flush(a & 0x80 ? in_x : out_x);
+    pthread_mutex_lock(&mx);
+    if (plugged && out_bytes) pipe_closed = 1;   /* before that the unit is only looking at the device */
+    pthread_mutex_unlock(&mx);
+    lg("the unit closes pipe %02x (%d transfers waiting)", a, n);
+    return 0;
+}
+
+#ifdef WLAA_HOST_TEST
+static void control_done(void *urb) { put32(urb, W_URB_DONE, 1); }
+#else
+static void control_done(void *urb)     /* io-usb sleeps on exactly this address */
+{
+    void *a = (uint8_t *)urb + W_URB_DONE;
+    pthread_sleepon_lock();
+    put32(urb, W_URB_DONE, 1);
+    pthread_sleepon_signal(a);
+    pthread_sleepon_unlock();
+}
+#endif
+
+static uint32_t control(void *urb, uint8_t *buf, uint32_t len, uint32_t flags)
+{
+    void *base; size_t mlen;
+    uint8_t *p;
+    if (flags & W_TOKEN_SETUP) {
+        if (len >= 8 && (p = map_buf((uintptr_t)buf, 8, &base, &mlen)) != NULL) {
+            cur_setup.type = p[0]; cur_setup.req = p[1];
+            cur_setup.value = (uint16_t)(p[2] | p[3] << 8);
+            cur_setup.index = (uint16_t)(p[4] | p[5] << 8);
+            cur_setup.length = (uint16_t)(p[6] | p[7] << 8);
+            unmap_buf(base, mlen);
+            if (setup_logged++ < 40)
+                lg("the unit asks: type %02x request %d value %04x length %d", cur_setup.type, cur_setup.req,
+                   cur_setup.value, cur_setup.length);
+        }
+    } else if (flags & W_TOKEN_IN) {
+        int n = 0;
+        if (len && buf && (p = map_buf((uintptr_t)buf, len, &base, &mlen)) != NULL) {
+            n = control_in(&cur_setup, p, (int)len);
+            unmap_buf(base, mlen);
+        }
+        put32(urb, W_URB_ALEN, (uint32_t)n);
+    }
+    put32(urb, W_URB_STATUS, W_ST_OK);
+    if (flags & W_LAST) control_done(urb);
+    return 0;
+}
+
+static uint32_t transfer(struct w_hc *hc, void *urb, void *ed, uint8_t *buf, uint32_t len, uint32_t flags)
+{
+    uint8_t a = ed_addr(ed);
+    uint32_t st;
+    (void)hc;
+    if (!(a & 0x0f)) return control(urb, buf, len, flags);
+    if (flags & W_SG_LIST) { lg("list transfer not supported"); st = W_ST_ERROR; }
+    else st = submit(a & 0x80 ? 1 : 0, urb, (uintptr_t)buf, len, (flags & W_LAST) != 0);
+    if (st != W_ST_OK) hand_back(urb, 0, st);
+    return 0;
+}
+
+static uint32_t transfer_abort(struct w_hc *hc, void *urb, void *ed)
+{
+    struct xfer *x;
+    void *mine = NULL;
+    uint8_t *data = NULL;
+    size_t i;
+    int busy;
+    (void)hc;
+    if (!urb) {
+        if (ed && (ed_addr(ed) & 0x0f)) flush(ed_addr(ed) & 0x80 ? in_x : out_x);
+        return 0;
+    }
+    pthread_mutex_lock(&mx);
+    x = find(in_x, urb);
+    if (!x) x = find(out_x, urb);
+    if (x) { data = x->data; x->data = NULL; mine = take(x); }
+    else do {                            /* being handed back by another thread: let it finish first */
+        busy = 0;
+        for (i = 0; i < sizeof handing / sizeof handing[0]; i++)
+            if (handing[i].urb == urb && !pthread_equal(handing[i].who, pthread_self())) busy = 1;
+        if (busy) pthread_cond_wait(&cv, &mx);
+    } while (busy);
+    pthread_mutex_unlock(&mx);
+    free(data);
+    if (mine) finish(mine, 0, W_ST_ERROR);
+    return 0;
+}
+
+static const struct w_hc_methods hc_methods = {
+    12, hc_init, hc_shutdown, hc_bus_state, hc_dma_malloc, hc_dma_free, NULL, hc_set_feature,
+    hc_clear_feature, hc_port_status, hc_connected, hc_speed, hc_frame };
+static const struct w_pipe_methods pipes = { ep_enable, ep_disable, transfer, transfer_abort, NULL };
+
+static int dll_init(void *h, void *d, void *u, char *o) { (void)h; (void)d; (void)u; (void)o; return 0; }
+static int dll_shutdown(void *h) { (void)h; return 0; }
+
+__attribute__((visibility("default"))) struct w_dll_entry io_usb_dll_entry = {
+    "WLAA", 0, dll_init, dll_shutdown, &hc_methods, &pipes, &pipes, &pipes, &pipes };

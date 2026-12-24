@@ -1,28 +1,36 @@
-# Wireless Android Auto test, step 2a (P4521 Golf only). Copied to the unit by the card's
+# Wireless Android Auto test, step 2b. Copied to the unit by the card's
 # software update (nothing else is); install.sh points it at the card it runs from.
 screen AABluetoothTest Main
 
 keyValue
     value   String sys 0x00000000 0
-    label   "Wireless Android Auto test (step 2a: Wi-Fi)"
+    label   "Wireless Android Auto test (step 2b)"
     poll    0
 
 script
+    value   sys 1 0x0100 "/fs/sda0/aabt/wlaa_start.sh"
+    label   "1. START (hotspot on, phone unplugged)"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/aabt/wlaa_stop.sh"
+    label   "2. STOP"
+
+script
     value   sys 1 0x0100 "/fs/sda0/aabt/status.sh"
-    label   "1. Status and log to card"
+    label   "3. Status and log to card"
 
 script
     value   sys 1 0x0100 "/fs/sda0/aabt/install.sh"
-    label   "2. Install test (restart after)"
+    label   "4. Install (restart after)"
 
 script
     value   sys 1 0x0100 "/fs/sda0/aabt/off.sh"
-    label   "3. Test OFF (after restart)"
+    label   "5. Test OFF (after restart)"
 
 script
     value   sys 1 0x0100 "/fs/sda0/aabt/on.sh"
-    label   "4. Test ON (after restart)"
+    label   "6. Test ON (after restart)"
 
 script
     value   sys 1 0x0100 "/fs/sda0/aabt/uninstall.sh"
-    label   "5. Uninstall test"
+    label   "7. Uninstall test"

@@ -8,10 +8,10 @@ B=/mnt/app/eso/bin/apps/btstack; E=/mnt/app/eso/hmi/engdefs/aabt.esd
 snap() { find /mnt/app -type f | $T/sort | while read f; do $T/md5sum "$f"; done; }
 unit()
 {
-    rm -rf /mnt/app/eso /fs /net/rcc/dev/shmem /tmp/aabt* /tmp/sim_free
+    rm -rf /mnt/app/eso /fs /net/rcc/dev/shmem /tmp/aabt* /tmp/wlaa* /tmp/devu-wlaa.so /tmp/mnt_args /tmp/sim_free
     mkdir -p /mnt/app/eso/bin/apps /mnt/app/eso/hmi/engdefs /net/rcc/dev/shmem ${1:-/fs/sda0}
     CARD=${1:-/fs/sda0}; D=$CARD/aabt
-    cp -R /w/dist/aabt-step2/. $CARD/
+    cp -R /w/dist/aabt-step2b/. $CARD/
     { echo '#!/bin/sh'; echo 'echo "factory preload=$LD_PRELOAD on=$AABT_ON args=$*"; exit 0'; } > $B
     n=$((1846503 - `wc -c < $B`)); head -c $n /dev/zero >> $B; chmod 755 $B
     echo "Current train = 'MHI2_ER_VWG13_P4521_2'" > /net/rcc/dev/shmem/version.txt
@@ -21,7 +21,14 @@ unit()
 }
 is() { snap > /tmp/now; $T/cmp -s $1 /tmp/now; }
 ready() { sh $D/final/menu_ready.sh $CARD HW medium; }
+mkdir -p /sbin; head -c 130979 /dev/zero > /sbin/io-usb
 for p in mount sync; do rm -f /bin/$p; { echo '#!/bin/sh'; echo 'exit 0'; } > /bin/$p; chmod 755 /bin/$p; done
+rm -f /bin/mount; cat > /bin/mount <<'X'
+#!/bin/sh
+if [ "$1" = -T ]; then echo "$*" >> /tmp/mnt_args; [ -f /tmp/sim_nomount ] && exit 1; echo "10.173.189.1 7501" > /tmp/wlaa.ready; fi
+exit 0
+X
+chmod 755 /bin/mount
 rm -f /bin/df; { echo '#!/bin/sh'; echo 'echo "/dev/mnand0t177 1404880 912191 `cat /tmp/sim_free 2>/dev/null || echo 492689` 65% /mnt/app/"'; } > /bin/df; chmod 755 /bin/df
 
 unit; ready
@@ -35,7 +42,22 @@ $B -x 1 > /tmp/o1 2>/dev/null; $B -x 1 > /tmp/o2 2>/dev/null
 grep -q 'libaabt_probe.so on=1 args=-x 1' /tmp/o1 && grep -q 'preload= on= args=-x 1' /tmp/o2 && ok || { bad "library on the first start only"; cat /tmp/o1 /tmp/o2; }
 rm -f /tmp/aabt.started; sh $D/off.sh > /dev/null; $B > /tmp/o1 2>/dev/null; grep -q 'preload= ' /tmp/o1 && ok || bad "off"
 sh $D/on.sh > /dev/null; $B > /tmp/o1 2>/dev/null; grep -q 'on=1' /tmp/o1 && ok || bad "on"
-sh $D/status.sh > /tmp/out 2>&1; grep -q 'test installed' /tmp/out && ok || bad status
+sh $D/status.sh > /tmp/out 2>&1; grep -q 'test installed' /tmp/out && grep -q 'not started since' /tmp/out && ok || bad status
+# start and stop: refusals first, and nothing on the unit changes
+A=/mnt/app/eso/aabt; snap > /tmp/s2
+st() { sh $D/wlaa_start.sh > /tmp/out 2>&1; }
+rm -f /tmp/aabt.started; st; [ $? -ne 0 ] && [ ! -f /tmp/mnt_args ] && grep -q 'restart the unit first' /tmp/out && ok || bad "start before the restart"
+: > /tmp/aabt.started; echo >> /sbin/io-usb; st; [ $? -ne 0 ] && [ ! -f /tmp/mnt_args ] && ok || bad "start on another USB program"
+head -c 130979 /dev/zero > /sbin/io-usb; : > /tmp/sim_nomount; st; [ $? -ne 0 ] && [ ! -f /tmp/wlaa.loaded ] && ok || bad "driver refused"
+rm -f /tmp/sim_nomount /tmp/mnt_args; st; [ $? -eq 0 ] && grep -q '^Started' /tmp/out && ok || { bad start; cat /tmp/out; }
+grep -q -- '-T io-usb -o ioport=0,irq=0,apif=uap0,apport=7501 /tmp/devu-wlaa.so /dev/io-usb/io-usb' /tmp/mnt_args && ok || { bad "mount options"; cat /tmp/mnt_args; }
+st; grep -q Already /tmp/out && [ `wc -l < /tmp/mnt_args` -eq 1 ] && ok || bad "start twice loads once"
+sh $D/wlaa_stop.sh > /dev/null; [ -f /tmp/wlaa.off ] && ok || bad stop
+sh $D/status.sh > /tmp/out 2>&1; grep -q 'wireless: stopped' /tmp/out && ok || bad "status stopped"
+st; grep -q 'On again' /tmp/out && [ ! -f /tmp/wlaa.off ] && [ `wc -l < /tmp/mnt_args` -eq 1 ] && ok || bad "start after stop"
+echo "RESULT: stopped until the next restart" > /tmp/wlaa.log; st; [ $? -ne 0 ] && ok || bad "start after three failures"
+is /tmp/s2 && ok || bad "start and stop leave the unit's files alone"
+rm -f /tmp/wlaa* /tmp/devu-wlaa.so
 sh $D/install.sh > /tmp/out 2>&1; [ $? -eq 0 ] && $T/cmp -s $B.aabt-factory $D/backup/btstack && ok || bad "install twice"
 sh $D/uninstall.sh > /tmp/out 2>&1; [ $? -eq 0 ] && is /tmp/s0 && ok || { bad "uninstall gives back the unit as it was"; cat /tmp/out; }
 sh $D/uninstall.sh > /tmp/out 2>&1; [ $? -eq 0 ] && is /tmp/s0 && ok || bad "uninstall twice"
@@ -53,10 +75,11 @@ no() { sh $D/install.sh > /tmp/out 2>&1; [ $? -ne 0 ] && ! grep -q '^Installed' 
 unit; echo "Current train = 'MHI2_ER_VWG11_K3342'" > /net/rcc/dev/shmem/version.txt; no "other train"
 unit; echo x >> $B; snap > /tmp/s1; no "other btstack"
 unit; rm $D/libaabt_probe.so; no "missing library"
+unit; rm $D/devu-wlaa.so; no "missing driver"
 unit; echo 1000 > /tmp/sim_free; no "no room"
 mv /bin/cp /bin/cp.sim
 fakecp() { { echo '#!/bin/sh'; echo 'for a; do l=$a; done'; echo "case \"\$l\" in $1) echo x > \"\$l\"; exit 1 ;; esac"; echo 'exec /bin/cp.sim "$@"'; } > /bin/cp; chmod 755 /bin/cp; }
-for c in '*/backup/btstack' '*.aabt-factory.new' '*/libaabt_probe.so.new' '*.aabt-new'; do
+for c in '*/backup/btstack' '*.aabt-factory.new' '*/unit.conf.new' '*/devu-wlaa.so.new' '*/libaabt_probe.so.new' '*.aabt-new'; do
     /bin/cp.sim /bin/cp.sim /bin/cp; unit; fakecp "$c"; no "copy fails: $c"; done
 echo "aabt card: $PASS passed, $FAIL failed"
 [ $FAIL = 0 ]

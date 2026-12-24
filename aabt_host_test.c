@@ -4,6 +4,8 @@
  * On a 64-bit host the packet's data pointer (+8) and length (+0xc) overlap,
  * so the fake send reads the bytes from tx; on the unit's 32-bit ARM they do not. */
 #define AABT_HOST_TEST 1
+#define WLAA_DIR "/tmp/aabt_test"
+static int fake_hotspot = 1;
 #define AP_CFG "/tmp/aabt_test_uaputl.cfg"
 #define AP_PASSWORD "/tmp/aabt_test_password"
 #include <stdint.h>
@@ -36,10 +38,14 @@ int main(void)
                                     0x10, 0xcd, 0x3a };
     uint8_t f[64], ev[32] = {0}, data[] = { 0x00, 0x00, 0x00, 0x02 };
     size_t i;
-    int n, sv[2];
+    int n;
     char log[8192];
     FILE *c;
-    tcp_port = 7501;
+    assert(system("rm -rf " WLAA_DIR " && mkdir -p " WLAA_DIR) == 0);
+    assert(!read_ready());
+    ev[0] = 2; rf_callback(chan_mem, ev); assert(fake_send_calls == 0);   /* USB half not running: silent */
+    put_file(READY, "garbage\n"); assert(!read_ready());
+    put_file(READY, "10.173.189.1 7501\n"); assert(read_ready() && tcp_port == 7501);
     n = build_start_request(f);
     (void)setup_thread;
     remove("/tmp/aabt.log");
@@ -74,18 +80,20 @@ int main(void)
     c = fopen(AP_PASSWORD, "w"); fputs("s3cret pass\n", c); fclose(c);
     rf_callback(chan_mem, ev); assert(fake_send_calls == 3 && strcmp(ap.key, "s3cret pass") == 0);
     remove(AP_PASSWORD);
-    /* the phone's side of the Wi-Fi connection */
-    assert(socketpair(AF_UNIX, SOCK_STREAM, 0, sv) == 0);
+    /* what the phone reports becomes a line for the green menu, and the USB half gets its time stamp */
     {
-        static const uint8_t ans[] = { 0, 3, 0, 8, 0, 2, 0, 1, 0, 7, 0, 0 };
-        uint8_t q[10];
-        assert(write(sv[1], ans, sizeof ans) == (int)sizeof ans);
-        talk(sv[0]);
-        assert(read(sv[1], q, sizeof q) == 10 && q[5] == 1);
+        uint8_t good[] = { 0, 2, 0, 6, 8, 0 }, bad[] = { 0, 11, 0, 6, 8, 0xf5, 255, 255, 255, 255, 255, 255, 255, 255, 1 };
+        char st[100];
+#define SAYS(w) (c = fopen(STATUS, "r"), st[fread(st, 1, sizeof st - 1, c)] = 0, fclose(c), strstr(st, w) != NULL)
+        c = fopen(SESSION, "r"); assert(c && fscanf(c, "%d", &n) == 1 && n == (int)told_at.tv_sec); fclose(c);
+        *(uint16_t *)(ev + 8) = sizeof good; *(uint8_t **)(ev + 0xc) = good; rf_callback(chan_mem, ev); assert(SAYS("joined"));
+        *(uint16_t *)(ev + 8) = sizeof bad; *(uint8_t **)(ev + 0xc) = bad; rf_callback(chan_mem, ev); assert(SAYS("REFUSED"));
+        told_at.tv_sec -= 36; rf_callback(chan_mem, ev); assert(SAYS("SWITCH ON THE HOTSPOT"));
+        put_file(STATUS, "x"); fake_hotspot = 0; tx_busy = 0; ev[0] = 2; rf_callback(chan_mem, ev); assert(SAYS("SWITCH ON THE HOTSPOT"));
     }
     /* the name and the key never reach the log */
     c = fopen("/tmp/aabt.log", "r"); log[fread(log, 1, sizeof log - 1, c)] = 0; fclose(c);
-    assert(strstr(log, "STEP 2a PASSED") && strstr(log, "version 1.7"));
+    assert(strstr(log, "joined the car's hotspot"));
     assert(!strstr(log, "s3cret") && !strstr(log, "Te=st") && !strstr(log, "73 33 63"));
     remove(AP_CFG);
     ev[0] = 4; rf_callback(chan_mem, ev); assert(!tx_busy);

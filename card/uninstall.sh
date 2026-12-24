@@ -5,6 +5,24 @@ D=`dirname "$0"`
 D=`cd "$D" && pwd`
 mount -uw "`dirname "$D"`" 2>/dev/null   # the card is read-only when the green menu starts this
 . "$D/lib_app_mount.sh"
+# This train's sizes: from the unit, else from the card.
+CONF=/mnt/app/eso/aabt/unit.conf
+if [ ! -f $CONF ]; then
+    TRAIN=
+    for f in /net/rcc/dev/shmem/version.txt /dev/shmem/version.txt; do
+        if [ -f "$f" ]; then
+            TRAIN=`grep "Current train" "$f" | sed 's/Current train = //' | sed -e 's|["'"'"']||g' | sed 's/\r//'`
+            break
+        fi
+    done
+    CONF=
+    for f in "$D"/units/*.conf; do
+        N=`sed -n 's/^TRAIN=//p' "$f"`
+        if [ -n "$N" ]; then case "$TRAIN" in "$N"*) CONF=$f ;; esac; fi
+    done
+fi
+BTSTACK_SIZE=
+if [ -n "$CONF" ]; then . "$CONF"; fi
 B=/mnt/app/eso/bin/apps/btstack
 FAC=$B.aabt-factory
 LOG="$D/install.log"
@@ -12,9 +30,11 @@ say() { echo "$*"; echo "$*" >> "$LOG"; }
 finish() { app_mount_finish; }
 trap finish EXIT
 say "=== aabt uninstall"
+if [ -z "$BTSTACK_SIZE" ]; then say "Not a supported unit. Nothing changed."; exit 1; fi
+if [ -f /tmp/wlaa.loaded ]; then : > /tmp/wlaa.off; fi
 SZ=`wc -c < "$B" 2>/dev/null | sed 's/ //g'`
 SRC=
-if [ "$SZ" = 1846503 ]; then say "btstack is already the factory program."
+if [ "$SZ" = "$BTSTACK_SIZE" ]; then say "btstack is already the factory program."
 elif [ -f "$FAC" ]; then SRC=$FAC
 elif [ -f "$D/backup/btstack" ]; then SRC="$D/backup/btstack"
 else say "No factory btstack found, on the unit or on this card. Nothing changed."; exit 1; fi
@@ -22,10 +42,10 @@ if ! mount -uw "$APP_MOUNT" 2>/dev/null; then say "Cannot remount $APP_MOUNT rea
 APP_WRITABLE=1
 if [ -n "$SRC" ]; then
     S2=`wc -c < "$SRC" 2>/dev/null | sed 's/ //g'`
-    if [ "$S2" != 1846503 ]; then say "$SRC is $S2 bytes, not the factory program. btstack left as it is."; exit 1; fi
+    if [ "$S2" != "$BTSTACK_SIZE" ]; then say "$SRC is $S2 bytes, not the factory program. btstack left as it is."; exit 1; fi
     cp -p "$SRC" "$B.aabt-new" 2>/dev/null
     S3=`wc -c < "$B.aabt-new" 2>/dev/null | sed 's/ //g'`
-    if [ "$S3" != 1846503 ]; then rm -f "$B.aabt-new"; say "Copy failed. btstack left as it is."; exit 1; fi
+    if [ "$S3" != "$BTSTACK_SIZE" ]; then rm -f "$B.aabt-new"; say "Copy failed. btstack left as it is."; exit 1; fi
     chmod 755 "$B.aabt-new"
     mv "$B.aabt-new" "$B" || { say "Rename failed. btstack left as it is."; exit 1; }
     say "Factory btstack back in place."

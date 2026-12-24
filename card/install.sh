@@ -1,5 +1,5 @@
 #!/bin/sh
-# Wireless Android Auto test, step 1: install (P4521 Golf only, test card).
+# Wireless Android Auto test: install (trains with a file in units/ only).
 #   green menu > AABluetoothTest > 2. Install test, or sh <card>/aabt/install.sh
 # Checks first, backs up, then changes: the factory btstack becomes
 # btstack.aabt-factory and a wrapper takes its place; the test library and
@@ -33,11 +33,15 @@ for f in /net/rcc/dev/shmem/version.txt /dev/shmem/version.txt; do
         break
     fi
 done
-case "$TRAIN" in
-    MHI2_ER_VWG13_P4521*) say "Unit: $TRAIN" ;;
-    *) say "Not the P4521 Golf ($TRAIN). Nothing changed."; exit 1 ;;
-esac
-for f in libaabt_probe.so btstack_wrapper.sh aabt.esd lib_app_mount.sh; do
+CONF=
+for f in "$D"/units/*.conf; do
+    N=`sed -n 's/^TRAIN=//p' "$f"`
+    if [ -n "$N" ]; then case "$TRAIN" in "$N"*) CONF=$f ;; esac; fi
+done
+if [ -z "$CONF" ]; then say "Not supported yet: $TRAIN. Nothing changed."; exit 1; fi
+say "Unit: $TRAIN"
+. "$CONF"
+for f in libaabt_probe.so devu-wlaa.so btstack_wrapper.sh aabt.esd lib_app_mount.sh; do
     if [ ! -f "$D/$f" ]; then say "Missing $D/$f. Nothing changed."; exit 1; fi
 done
 
@@ -48,8 +52,8 @@ else
     SRC=$B
 fi
 SZ=`wc -c < "$SRC" 2>/dev/null | sed 's/ //g'`
-if [ "$SZ" != 1846503 ]; then
-    say "btstack is $SZ bytes, not the 1846503 of the P4521 factory program. Nothing changed."
+if [ "$SZ" != "$BTSTACK_SIZE" ]; then
+    say "btstack is $SZ bytes, not the $BTSTACK_SIZE of this train's factory program. Nothing changed."
     exit 1
 fi
 
@@ -59,7 +63,7 @@ if [ ! -f "$D/backup/btstack" ]; then
     cp "$SRC" "$D/backup/btstack" 2>/dev/null
 fi
 BSZ=`wc -c < "$D/backup/btstack" 2>/dev/null | sed 's/ //g'`
-if [ "$BSZ" != 1846503 ]; then
+if [ "$BSZ" != "$BTSTACK_SIZE" ]; then
     say "Could not back up btstack to the card ($BSZ bytes). Nothing changed."
     rm -f "$D/backup/btstack"
     exit 1
@@ -79,19 +83,23 @@ if ! can_write /mnt/app/eso/bin/apps; then say "$APP_MOUNT is not writable. Noth
 if [ ! -f "$FAC" ]; then
     cp -p "$B" "$FAC.new" 2>/dev/null
     S2=`wc -c < "$FAC.new" 2>/dev/null | sed 's/ //g'`
-    if [ "$S2" != 1846503 ]; then rm -f "$FAC.new"; say "Copy of btstack failed. Nothing changed."; exit 1; fi
+    if [ "$S2" != "$BTSTACK_SIZE" ]; then rm -f "$FAC.new"; say "Copy of btstack failed. Nothing changed."; exit 1; fi
     mv "$FAC.new" "$FAC" || { rm -f "$FAC.new"; say "Rename failed. Nothing changed."; exit 1; }
     NEW_FAC=1
 fi
 chmod 755 "$FAC"
 # 2. Test files.
 mkdir -p "$A"
-cp "$D/libaabt_probe.so" "$A/libaabt_probe.so.new" 2>/dev/null
-L1=`wc -c < "$D/libaabt_probe.so" | sed 's/ //g'`
-L2=`wc -c < "$A/libaabt_probe.so.new" 2>/dev/null | sed 's/ //g'`
-if [ "$L1" != "$L2" ] || ! chmod 755 "$A/libaabt_probe.so.new" || ! mv "$A/libaabt_probe.so.new" "$A/libaabt_probe.so"; then
-    rm -f "$A/libaabt_probe.so.new"; undo
-    say "Copying the test library failed. The Bluetooth program was not changed."; exit 1
+put()    # <file on the card> <name on the unit>
+{
+    cp "$1" "$A/$2.new" 2>/dev/null
+    L1=`wc -c < "$1" | sed 's/ //g'`
+    L2=`wc -c < "$A/$2.new" 2>/dev/null | sed 's/ //g'`
+    if [ "$L1" != "$L2" ] || ! chmod 755 "$A/$2.new" || ! mv "$A/$2.new" "$A/$2"; then rm -f "$A/$2.new"; return 1; fi
+    return 0
+}
+if ! put "$CONF" unit.conf || ! put "$D/devu-wlaa.so" devu-wlaa.so || ! put "$D/libaabt_probe.so" libaabt_probe.so; then
+    undo; say "Copying the test files failed. The Bluetooth program was not changed."; exit 1
 fi
 rm -f "$A/off"
 # 3. Green-menu screen, pointing at this card.
@@ -102,6 +110,6 @@ cp "$D/btstack_wrapper.sh" "$B.aabt-new" && chmod 755 "$B.aabt-new" &&
     grep -q "aabt" "$B.aabt-new" && mv "$B.aabt-new" "$B" || {
     undo; say "Wrapper not installed: the factory btstack stays in place."; exit 1; }
 sync
-say "Installed. Restart the unit (hold the volume knob) to start the test."
-say "Green menu > AABluetoothTest: status, off/on, uninstall."
+say "Installed. Restart the unit (hold the volume knob) before using Start in the menu."
+say "Green menu > AABluetoothTest: start, stop, status, off/on, uninstall."
 exit 0

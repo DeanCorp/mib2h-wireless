@@ -1,0 +1,181 @@
+/* Host test for wlaa_usb.c: plays the unit's io-usb on one side and a phone on
+ * the other, over loopback. Built with the address and thread checkers too. */
+#define WLAA_HOST_TEST 1
+#ifndef WLAA_DIR
+#define WLAA_DIR "/tmp/wlaa_test"
+#endif
+#ifndef TEST_PORT
+#define TEST_PORT "17501"
+#endif
+#define WLAA_START_MS 900
+#define WLAA_GONE_MS 60
+#include "wlaa_usb.c"
+#include <assert.h>
+static int peer_good = 1;
+static uint8_t *map_buf(uintptr_t a, uint32_t len, void **b, size_t *m) { *b = NULL; *m = len; return (uint8_t *)a; }
+static void unmap_buf(void *b, size_t m) { (void)b; (void)m; }
+static int hotspot_ip(void) { my_ip.s_addr = htonl(INADDR_LOOPBACK); return 1; }
+static int peer_ok(struct in_addr p) { (void)p; return __sync_add_and_fetch(&peer_good, 0); }
+
+struct urb { uint8_t raw[0x60]; volatile int done; uint32_t alen, st; };
+static pthread_mutex_t tm = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t tc = PTHREAD_COND_INITIALIZER;
+static int doubles;
+static void on_done(void *u)
+{
+    struct urb *x = u;
+    pthread_mutex_lock(&tm);
+    if (x->done) doubles++;
+    x->done = 1; memcpy(&x->alen, x->raw + W_URB_ALEN, 4); memcpy(&x->st, x->raw + W_URB_STATUS, 4);
+    pthread_cond_broadcast(&tc); pthread_mutex_unlock(&tm);
+}
+static void urb_new(struct urb *u) { void (*cb)(void *) = on_done; memset(u, 0, sizeof *u); memcpy(u->raw + W_URB_CALLBACK, &cb, sizeof cb); }
+static int is_done(struct urb *u) { int d; pthread_mutex_lock(&tm); d = u->done; pthread_mutex_unlock(&tm); return d; }
+static int wait_done(struct urb *u, int ms) { while (!is_done(u) && ms > 0) { nap(2); ms -= 2; } return is_done(u); }
+static uint8_t ed_in[32], ed_out[32], ed_ctl[32];
+static struct w_hc hc;
+#define BULK io_usb_dll_entry.bulk
+static int ctl(uint8_t t, uint8_t rq, uint16_t v, uint16_t len, uint8_t *out)
+{
+    uint8_t s[8] = { t, rq, (uint8_t)v, (uint8_t)(v >> 8), 0, 0, (uint8_t)len, (uint8_t)(len >> 8) };
+    struct urb u; uint32_t n;
+    urb_new(&u);
+    BULK->transfer(&hc, &u, ed_ctl, s, 8, W_TOKEN_SETUP);
+    BULK->transfer(&hc, &u, ed_ctl, out, len, W_TOKEN_IN);
+    memcpy(&n, u.raw + W_URB_ALEN, 4);
+    BULK->transfer(&hc, &u, ed_ctl, NULL, 0, 2 | W_LAST);
+    assert(u.raw[W_URB_DONE] == 1);
+    return (int)n;
+}
+static int keep_change;
+static int present(void) { return hc_methods.check_device_connected(&hc, 0) == 0; }
+/* As io-usb: a changed port is looked at, and a device found there is reset. */
+static int wait_present(int want, int ms)
+{
+    while (present() != want && ms > 0) { nap(5); ms -= 5; }
+    if (want && present() && !keep_change) hc_methods.set_port_feature(&hc, 0, W_PORT_RESET);
+    return present() == want;
+}
+static void session(long age)
+{
+    FILE *f = fopen(SESSION, "w"); fprintf(f, "%ld\n", (long)(now_ms() / 1000) - age); fclose(f);
+}
+static int phone(void)
+{
+    struct sockaddr_in a; int i, fd;
+    memset(&a, 0, sizeof a); a.sin_family = AF_INET; a.sin_port = htons(ap_port); a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    for (i = 0; i < 400; i++) {
+        fd = socket(AF_INET, SOCK_STREAM, 0);
+        if (connect(fd, (struct sockaddr *)&a, sizeof a) == 0) return fd;
+        close(fd); nap(5);
+    }
+    assert(!"phone cannot connect");
+    return -1;
+}
+static int closed_by_car(int fd) { char c; struct timeval tv = { 3, 0 }; setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv); return recv(fd, &c, 1, 0) <= 0; }
+static int log_has(const char *w) { static char b[LOG_CAP + 1]; FILE *f = fopen(LOGFILE, "r"); size_t n = fread(b, 1, LOG_CAP, f); fclose(f); b[n] = 0; return strstr(b, w) != NULL; }
+
+static void *echo(void *arg)       /* the phone: sends back everything */
+{
+    int fd = *(int *)arg; uint8_t b[5000]; ssize_t n, k, o;
+    while ((n = recv(fd, b, sizeof b, 0)) > 0) for (o = 0; o < n; o += k) if ((k = send(fd, b + o, n - o, 0)) <= 0) return NULL;
+    return NULL;
+}
+#define TOTAL (6 * 1024 * 1024)
+static uint8_t pat(uint32_t i) { return (uint8_t)(i * 31 + (i >> 9)); }
+static void *writer(void *arg)
+{
+    uint32_t off = 0, i; static uint8_t b[20000]; struct urb u; (void)arg;
+    while (off < TOTAL) {
+        uint32_t n = 1 + (off * 7) % sizeof b, a; if (n > TOTAL - off) n = TOTAL - off;
+        for (i = 0; i < n; i++) b[i] = pat(off + i);
+        urb_new(&u); a = n / 3;
+        if (a) BULK->transfer(&hc, &u, ed_out, b, a, 0);
+        BULK->transfer(&hc, &u, ed_out, b + a, n - a, W_LAST);
+        assert(wait_done(&u, 8000) && u.st == 0 && u.alen == n);
+        off += n;
+    }
+    return NULL;
+}
+int main(void)
+{
+    uint8_t b[4096]; struct urb u, v, w; int fd, fd2, i; pthread_t t1, t2; uint32_t off, changed;
+    signal(SIGPIPE, SIG_IGN);
+    assert(system("rm -rf " WLAA_DIR " && mkdir -p " WLAA_DIR) == 0);
+    ed_in[W_ED_ADDR] = 0x81; ed_out[W_ED_ADDR] = 0x01;
+    assert(io_usb_dll_entry.hc_methods->init(&hc, 0, (char *)"ioport=0,irq=0,apif=lo0,apport=" TEST_PORT) == 0);
+    assert(ap_port == atoi(TEST_PORT) && !strcmp(ap_if, "lo0") && hc.num_root_hubs == 1 && !present());
+    assert(hc_methods.init(&hc, 0, NULL) == W_HC_FAIL);                 /* loaded twice */
+    /* no Bluetooth step, an old one, or the unit itself: refused, nothing appears */
+    fd = phone(); assert(closed_by_car(fd) && !present()); close(fd);
+    session(SESSION_S + 5); fd = phone(); assert(closed_by_car(fd) && !present()); close(fd);
+    session(0); __sync_lock_test_and_set(&peer_good, 0); fd = phone(); assert(closed_by_car(fd) && !present()); close(fd);
+    __sync_lock_test_and_set(&peer_good, 1);
+    urb_new(&u); BULK->transfer(&hc, &u, ed_in, b, 10, W_LAST); assert(u.done && u.st == W_ST_ERROR);
+    /* a phone arrives: the device appears and describes itself */
+    keep_change = 1; fd = phone(); assert(wait_present(1, 2000)); keep_change = 0;
+    hc_methods.check_port_status(&hc, &changed); assert(changed == 1);
+    hc_methods.set_port_feature(&hc, 0, W_PORT_RESET); hc_methods.check_port_status(&hc, &changed); assert(changed == 0);
+    assert(ctl(0x80, 6, 0x100, 18, b) == 18 && b[8] == 0xd1 && b[9] == 0x18 && b[10] == 0 && b[11] == 0x2d);
+    assert(ctl(0x80, 6, 0x200, 9, b) == 9 && b[2] == 32 && ctl(0x80, 6, 0x200, 255, b) == 32);
+    assert(ctl(0x80, 6, 0x302, 255, b) == 44 && b[2] == 'A' && b[1] == 3 && ctl(0x80, 6, 0x309, 255, b) == 0);
+    assert(ctl(0xc0, 51, 0, 2, b) == 2 && b[0] == 2);
+    BULK->enable(&hc, NULL, ed_in); BULK->disable(&hc, ed_in);          /* only looking: the phone stays */
+    nap(300); assert(present());
+    /* a read waits for the phone; short reads; a read made of two stages */
+    urb_new(&u); BULK->transfer(&hc, &u, ed_in, b, 4096, W_LAST); nap(30); assert(!is_done(&u));
+    assert(send(fd, "hello", 5, 0) == 5 && wait_done(&u, 1000) && u.alen == 5 && !memcmp(b, "hello", 5));
+    assert(send(fd, "abcdefgh", 8, 0) == 8); nap(50);
+    urb_new(&u); memset(b, 0, 64); BULK->transfer(&hc, &u, ed_in, b, 3, 0); BULK->transfer(&hc, &u, ed_in, b + 32, 3, W_LAST);
+    assert(wait_done(&u, 1000) && u.alen == 6 && !memcmp(b, "abc", 3) && !memcmp(b + 32, "def", 3));
+    urb_new(&u); BULK->transfer(&hc, &u, ed_in, b, 64, W_LAST); assert(wait_done(&u, 1000) && u.alen == 2 && b[0] == 'g');
+    /* cancel: exactly one answer; a full table is refused; closing the pipe answers the rest */
+    urb_new(&u); BULK->transfer(&hc, &u, ed_in, b, 64, W_LAST); BULK->abort(&hc, &u, ed_in); assert(u.done && u.st == W_ST_ERROR);
+    BULK->abort(&hc, &u, ed_in);
+    { struct urb m[SLOTS + 1]; for (i = 0; i <= SLOTS; i++) { urb_new(&m[i]); BULK->transfer(&hc, &m[i], ed_in, b, 64, W_LAST); }
+      assert(m[SLOTS].done && m[SLOTS].st == W_ST_NOMEM); BULK->disable(&hc, ed_in); for (i = 0; i < SLOTS; i++) assert(m[i].done && m[i].st == W_ST_ERROR); }
+    urb_new(&u); BULK->transfer(&hc, &u, ed_out, b, 8, W_SG_LIST | W_LAST); assert(u.done && u.st == W_ST_ERROR);
+    urb_new(&u); BULK->transfer(&hc, &u, ed_out, b, 0, W_LAST); assert(wait_done(&u, 1000) && u.st == 0);
+    /* 6 MB out and back, both ways at once */
+    pthread_create(&t1, NULL, echo, &fd); pthread_create(&t2, NULL, writer, NULL);
+    for (off = 0; off < TOTAL; ) {
+        static uint8_t r[16384]; uint32_t k;
+        urb_new(&v); BULK->transfer(&hc, &v, ed_in, r, sizeof r, W_LAST);
+        assert(wait_done(&v, 8000) && v.st == 0 && v.alen > 0);
+        for (k = 0; k < v.alen; k++) assert(r[k] == pat(off + k));
+        off += v.alen;
+    }
+    pthread_join(t2, NULL);
+    /* the phone leaves: the waiting read is answered and the device goes */
+    urb_new(&u); BULK->transfer(&hc, &u, ed_in, b, 64, W_LAST);
+    shutdown(fd, SHUT_RDWR); pthread_join(t1, NULL); close(fd);
+    assert(wait_present(0, 2000) && wait_done(&u, 1000) && u.st == W_ST_ERROR);
+    /* it comes back, and a second connection of the phone replaces the first */
+    session(0); fd = phone(); assert(wait_present(1, 2000));
+    fd2 = phone(); assert(closed_by_car(fd)); close(fd); assert(wait_present(1, 2000));
+    urb_new(&w); BULK->transfer(&hc, &w, ed_out, (uint8_t *)"ping", 4, W_LAST); assert(wait_done(&w, 1000) && w.st == 0);
+    assert(recv(fd2, b, 4, MSG_WAITALL) == 4 && !memcmp(b, "ping", 4));
+    /* the unit ends Android Auto: the phone is let go */
+    BULK->disable(&hc, ed_in); assert(closed_by_car(fd2) && wait_present(0, 2000)); close(fd2);
+    /* cancels racing with data, many times: never two answers for one transfer */
+    session(0); fd = phone(); assert(wait_present(1, 2000));
+    for (i = 0; i < 3000; i++) {
+        urb_new(&u); urb_new(&v);
+        BULK->transfer(&hc, &v, ed_out, b, 100, W_LAST);
+        BULK->transfer(&hc, &u, ed_in, b + 1000, 64, W_LAST);
+        if (send(fd, "xy", 2, 0) != 2) break;
+        if (i & 1) BULK->abort(&hc, &v, ed_out);
+        BULK->abort(&hc, &u, ed_in);
+        assert(wait_done(&u, 1000) && wait_done(&v, 1000));
+        while (recv(fd, b + 2000, 2000, MSG_DONTWAIT) > 0) { }
+    }
+    assert(i == 3000 && doubles == 0);
+    close(fd); assert(wait_present(0, 2000));
+    /* Android Auto never starts, three times: it stops by itself and says so */
+    for (i = 0; i < MAX_NO_STARTS; i++) { session(0); fd = phone(); assert(closed_by_car(fd)); close(fd); }
+    nap(1200); assert(!present() && access(READY, F_OK) != 0 && log_has("stopped until the next restart"));
+    assert(log_has("no Bluetooth step") && !log_has("hello") && doubles == 0);
+    hc_methods.shutdown(&hc);
+    puts("wlaa host test: ok");
+    return 0;
+}

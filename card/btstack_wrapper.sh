@@ -1,5 +1,5 @@
 #!/bin/sh
-# Wireless Android Auto test, step 1 (aabt). Installed as
+# Wireless Android Auto test (aabt). Installed as
 # /mnt/app/eso/bin/apps/btstack by aabt/install.sh; the factory program is
 # btstack.aabt-factory beside it. Only the FIRST btstack start of each boot
 # gets the test library: any restart in the same boot (a crash, the
@@ -11,8 +11,10 @@ if [ -f /tmp/aabt.started ] || [ -f /mnt/app/eso/aabt/off ] || [ ! -f "$L" ]; th
     exec "$F" "$@"
 fi
 : > /tmp/aabt.started
+SIZE=
+if [ -f /mnt/app/eso/aabt/unit.conf ]; then SIZE=`sed -n 's/^BTSTACK_SIZE=//p' /mnt/app/eso/aabt/unit.conf`; fi
 SZ=`wc -c < "$F" 2>/dev/null | sed 's/ //g'`
-if [ "$SZ" != 1846503 ]; then
+if [ -z "$SIZE" ] || [ "$SZ" != "$SIZE" ]; then
     exec "$F" "$@"
 fi
 AABT_ON=1

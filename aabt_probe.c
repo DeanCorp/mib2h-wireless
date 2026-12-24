@@ -1,32 +1,27 @@
 /*
- * aabt_probe.c - wireless Android Auto, step 2a (TEST ONLY).
+ * aabt_probe.c - wireless Android Auto, step 2b, the Bluetooth half (TEST ONLY).
  *
- * Preloaded into the factory btstack of MHI2_ER_VWG13_P4521 (MU1367,
- * btstack 1846503 bytes) by btstack_wrapper.sh. It adds an Android Auto
- * Wireless service (RFCOMM server + SDP record, UUID
- * 4de17a00-52cb-11e6-bdf4-0800200c9a66) to the car's Bluetooth, and when a
- * phone opens it, sends WifiStartRequest (the hotspot's address and a port),
- * answers WifiInfoRequest with the hotspot's name, key and radio address, then
- * waits on that port for the phone: Android Auto's version question is asked
- * and the answer logged. Android Auto itself does not start (that is 2b).
+ * Preloaded into a known factory btstack (btstacks.h) by btstack_wrapper.sh.
+ * Once the USB half (wlaa_usb.c, started from the green menu) listens on the
+ * hotspot, it adds an Android Auto Wireless service (RFCOMM server + SDP
+ * record, UUID 4de17a00-52cb-11e6-bdf4-0800200c9a66) to the car's Bluetooth.
+ * When a phone opens it, it sends WifiStartRequest (the hotspot's address and
+ * port), answers WifiInfoRequest with the hotspot's name, password and radio
+ * address, and notes the time for the USB half, which then takes the phone's
+ * connection. Until the USB half runs, Bluetooth is exactly as it was.
  *
  * No Wi-Fi command is run and no firewall rule changed. The hotspot's details
  * are read from /tmp/uaputl.cfg, which the unit writes itself, and the port is
- * one the unit's firewall already lets phones on its hotspot reach (the
- * MirrorLink ones); we listen on the hotspot's address only.
+ * one the unit's firewall already lets phones on its hotspot reach.
  *
  * Message layout checked against korhojoa/mib2-shared-crates btsvc-core
  * (MIT OR Apache-2.0) and gal-extender (GPL-3.0-only).
  *
- * Every address below was read from that one btstack (static, see
- * release/wireless_direct/BTSTACK_MAP.md). The first four instruction words
- * at each one are checked before anything is called; on any other btstack
- * the library logs one line and does nothing. It also does nothing unless
- * the wrapper set AABT_ON=1, so a child process that inherits the preload
- * is untouched.
+ * It does nothing on an unknown btstack, nor unless the wrapper set AABT_ON=1,
+ * so a child process that inherits the preload is untouched.
  *
  * Log: /tmp/aabt.log, and <card>/aabt/aabt.log when a card has an aabt/
- * folder (512 KB cap each). The hotspot name and key are never logged.
+ * folder (512 KB cap each). The hotspot name and password are never logged.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -42,14 +37,20 @@
 #include <sys/types.h>
 #include <sys/socket.h>
 #include <sys/ioctl.h>
-#include <sys/time.h>
 #include <net/if.h>
+#ifndef AABT_HOST_TEST
+#include <net/if_media.h>
+#endif
 #include <netinet/in.h>
-#include <errno.h>
-#include <signal.h>
 #include <arpa/inet.h>
 
 #define LOG_CAP (512 * 1024)
+#ifndef WLAA_DIR
+#define WLAA_DIR "/tmp"
+#endif
+#define READY   WLAA_DIR "/wlaa.ready"      /* the USB half: "<hotspot address> <port>" */
+#define SESSION WLAA_DIR "/wlaa.session"    /* us: seconds since start of the last hand-over */
+#define STATUS  WLAA_DIR "/aabt.status"     /* one line for the green menu */
 #ifndef AP_CFG
 #define AP_CFG "/tmp/uaputl.cfg"
 #endif
@@ -68,21 +69,15 @@ typedef int (*rf_send_t)(void *chan, void *pkt);
 typedef int (*rf_credit_t)(void *chan, int n);
 typedef int (*rf_framesize_t)(void *chan);
 
-static const struct { const char *name; uintptr_t addr; uint32_t w[4]; } fns[] = {
-    { "sdp_add",      0x20725c, { 0xe92d41f0, 0xe59f40fc, 0xe2505000, 0xe08f4004 } },
-    { "rf_register",  0x277a30, { 0xe92d4070, 0xe2504000, 0xe1a05001, 0xe1a06002 } },
-    { "rf_accept",    0x277354, { 0xe92d4070, 0xe1a05001, 0xe1a04000, 0xebfe2cb0 } },
-    { "rf_send",      0x277210, { 0xe92d41f0, 0xe1a07001, 0xe1a05000, 0xebfe2d01 } },
-    { "rf_credit",    0x277174, { 0xe92d4070, 0xe1a06001, 0xe1a05000, 0xebfe2d28 } },
-    { "rf_framesize", 0x27708c, { 0xe92d4070, 0xe1a05000, 0xebfe2d63, 0xe59f40cc } },
-};
+#include "btstacks.h"
+static const struct btstack *bs;      /* the one we run in */
 #ifndef AABT_HOST_TEST
-#define SDP_ADD      ((sdp_add_t)0x20725c)
-#define RF_REGISTER  ((rf_register_t)0x277a30)
-#define RF_ACCEPT    ((rf_accept_t)0x277354)
-#define RF_SEND      ((rf_send_t)0x277210)
-#define RF_CREDIT    ((rf_credit_t)0x277174)
-#define RF_FRAMESIZE ((rf_framesize_t)0x27708c)
+#define SDP_ADD      ((sdp_add_t)bs->fn[F_SDP_ADD].addr)
+#define RF_REGISTER  ((rf_register_t)bs->fn[F_RF_REGISTER].addr)
+#define RF_ACCEPT    ((rf_accept_t)bs->fn[F_RF_ACCEPT].addr)
+#define RF_SEND      ((rf_send_t)bs->fn[F_RF_SEND].addr)
+#define RF_CREDIT    ((rf_credit_t)bs->fn[F_RF_CREDIT].addr)
+#define RF_FRAMESIZE ((rf_framesize_t)bs->fn[F_RF_FRAMESIZE].addr)
 #endif
 
 /* ---- log --------------------------------------------------------------- */
@@ -177,8 +172,9 @@ static struct sdp_attr attrs[] = {
     { 0x0100, sizeof a_name,   a_name,   0, 0 },
 };
 
-static char hotspot_ip[32] = "10.173.189.1";
-static volatile int tcp_port;            /* 0 until we listen */
+static char hotspot_ip[32];
+static int tcp_port;                     /* 0: the USB half does not listen */
+static struct timespec told_at;          /* when the phone got the details */
 
 /* The hotspot's details, as the unit gave them to its Wi-Fi driver. */
 static struct { char ssid[33], key[65], mac[18]; } ap;
@@ -226,21 +222,51 @@ static int read_ap(const char *path)
     return ap.ssid[0] && strlen(ap.key) >= 8 && strlen(ap.mac) == 17;
 }
 
-static void read_hotspot_ip(void)
+static void put_file(const char *path, const char *text)
 {
-    struct ifreq ifr;
-    int s = socket(AF_INET, SOCK_DGRAM, 0);
-    if (s < 0) return;
-    memset(&ifr, 0, sizeof ifr);
-    strncpy(ifr.ifr_name, "uap0", sizeof ifr.ifr_name - 1);
-    if (ioctl(s, SIOCGIFADDR, &ifr) == 0) {
-        struct sockaddr_in *a = (struct sockaddr_in *)&ifr.ifr_addr;
-        snprintf(hotspot_ip, sizeof hotspot_ip, "%s", inet_ntoa(a->sin_addr));
-        lg("hotspot uap0 address %s", hotspot_ip);
-    } else {
-        lg("hotspot uap0 address not readable, using %s", hotspot_ip);
+    int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd < 0) return;
+    if (write(fd, text, strlen(text)) < 0) { /* nothing to do */ }
+    close(fd);
+}
+
+/* Is the USB half listening, and where. Asked again for every phone. */
+static int read_ready(void)
+{
+    char b[64], ip[32];
+    int port = 0;
+    FILE *f = fopen(READY, "r");
+    tcp_port = 0;
+    if (!f) return 0;
+    if (fgets(b, sizeof b, f) && sscanf(b, "%31s %d", ip, &port) == 2 && port > 0 && port < 65536 &&
+        inet_addr(ip) != INADDR_NONE) {
+        strcpy(hotspot_ip, ip);
+        tcp_port = port;
     }
+    fclose(f);
+    return tcp_port != 0;
+}
+
+#define HOTSPOT_OFF "SWITCH ON THE HOTSPOT: in the unit's Wi-Fi menu, then try again\n"
+
+/* 1 on, 0 off, -1 cannot tell. A question to the network driver, no command. */
+static int hotspot_on(void)
+{
+#ifdef AABT_HOST_TEST
+    return fake_hotspot;
+#else
+    struct ifmediareq m;
+    int rc, s = socket(AF_INET, SOCK_DGRAM, 0);
+    if (s < 0) return -1;
+    memset(&m, 0, sizeof m);
+    strncpy(m.ifm_name, "uap0", sizeof m.ifm_name - 1);
+    rc = ioctl(s, SIOCGIFMEDIA, &m);
     close(s);
+    if (rc != 0) return -1;
+    lg("hotspot status word %#x, media %#x", m.ifm_status, m.ifm_active);
+    if (!(m.ifm_status & IFM_AVALID)) return -1;
+    return (m.ifm_status & IFM_ACTIVE) != 0;
+#endif
 }
 
 /* WifiStartRequest { string ip_address = 1; int32 port = 2; } in a
@@ -325,7 +351,8 @@ static void rf_callback(void *chan, uint8_t *p)
         uint8_t f[64];
         lg("channel open");
         tx_busy = 0;
-        if (!tcp_port) { lg("not listening on the hotspot: nothing sent"); break; }
+        if (!read_ready()) { lg("the USB half is not running: nothing sent"); break; }
+        if (hotspot_on() == 0) { lg("the hotspot looks switched off"); put_file(STATUS, HOTSPOT_OFF); }
         n = build_start_request(f);
         lg_hex("WifiStartRequest", f, n);
         send_frame(chan, f, n, "WifiStartRequest");
@@ -352,10 +379,25 @@ static void rf_callback(void *chan, uint8_t *p)
             n = build_info_response(f);
             send_frame(chan, f, n, "WifiInfoResponse (hotspot details, not logged)");
             memset(f, 0, sizeof f);
+            clock_gettime(CLOCK_MONOTONIC, &told_at);
+            snprintf((char *)f, sizeof f, "%ld\n", (long)told_at.tv_sec);
+            put_file(SESSION, (char *)f);
         }
-        if (id == 6)
-            lg(len >= 6 && d[4] == 8 && d[5] == 0 ? "RESULT: the phone says it joined the car's hotspot"
-                                                 : "RESULT: the phone could not join the car's hotspot (status above)");
+        if (id == 6 && len >= 6 && d[4] == 8 && d[5] == 0) {
+            lg("RESULT: the phone says it joined the car's hotspot");
+            put_file(STATUS, "the phone joined the hotspot\n");
+        } else if (id == 6) {
+            struct timespec t;
+            clock_gettime(CLOCK_MONOTONIC, &t);
+            /* Golf, 2026-12-24: 36 s of searching with the hotspot off, 0.1 s with a wrong password. */
+            if (t.tv_sec - told_at.tv_sec >= 5) {
+                lg("RESULT: the phone searched and did not find the hotspot. Is it switched on?");
+                put_file(STATUS, HOTSPOT_OFF);
+            } else {
+                lg("RESULT: the phone refused the hotspot's details at once. Is the password right?");
+                put_file(STATUS, "THE PHONE REFUSED THE HOTSPOT DETAILS: enter the password again\n");
+            }
+        }
         break;
     }
     case 6:
@@ -367,101 +409,25 @@ static void rf_callback(void *chan, uint8_t *p)
     }
 }
 
-/* ---- the phone's connection over the hotspot ---------------------------- */
-static int read_full(int fd, uint8_t *b, int n)
-{
-    int got = 0, k;
-    while (got < n && (k = (int)recv(fd, b + got, n - got, 0)) > 0) got += k;
-    return got;
-}
-
-/* Android Auto frames: channel, flags, u16 length, then u16 message id. The
- * car asks for the version (id 1), the phone answers (id 2). */
-static void talk(int fd)
-{
-    static const uint8_t ask[] = { 0, 3, 0, 6, 0, 1, 0, 1, 0, 1 };
-    struct timeval tv = { 10, 0 };
-    uint8_t b[64];
-    int n, len;
-    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
-    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
-    if (send(fd, ask, sizeof ask, 0) != (int)sizeof ask) { lg("version question not sent: errno %d", errno); return; }
-    n = read_full(fd, b, 4);
-    if (n < 4) { lg("no answer to the version question (%d bytes)", n); return; }
-    len = b[2] << 8 | b[3];
-    if (len > (int)sizeof b - 4) len = sizeof b - 4;
-    n += read_full(fd, b + 4, len);
-    lg_hex("answer over Wi-Fi", b, n);
-    if (n >= 10 && b[0] == 0 && b[4] == 0 && b[5] == 2)
-        lg("RESULT: STEP 2a PASSED. Android Auto on the phone answered over the car's Wi-Fi, version %d.%d",
-           b[6] << 8 | b[7], b[8] << 8 | b[9]);
-}
-
-static int open_listener(void)
-{
-    static const int ports[] = { 7501, 7500, 49152 };
-    struct sockaddr_in a;
-    size_t i;
-    int s, one = 1;
-    for (i = 0; i < sizeof ports / sizeof ports[0]; i++) {
-        s = socket(AF_INET, SOCK_STREAM, 0);
-        if (s < 0) break;
-        fcntl(s, F_SETFD, FD_CLOEXEC);
-        setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
-        memset(&a, 0, sizeof a);
-        a.sin_family = AF_INET;
-        a.sin_port = htons(ports[i]);
-        a.sin_addr.s_addr = inet_addr(hotspot_ip);
-        if (bind(s, (struct sockaddr *)&a, sizeof a) == 0 && listen(s, 2) == 0) {
-            tcp_port = ports[i];
-            lg("listening on the hotspot, port %d", tcp_port);
-            return s;
-        }
-        lg("port %d not available: errno %d", ports[i], errno);
-        close(s);
-    }
-    return -1;
-}
-
-static void *tcp_thread(void *arg)
-{
-    int s = *(int *)arg, c;
-    sigset_t pipe_only;
-    sigemptyset(&pipe_only);             /* a phone that hangs up must never stop btstack */
-    sigaddset(&pipe_only, SIGPIPE);
-    pthread_sigmask(SIG_BLOCK, &pipe_only, NULL);
-    for (;;) {
-        c = accept(s, NULL, NULL);
-        if (c < 0) { sleep(1); continue; }
-        lg("the phone connected over the car's Wi-Fi");
-        talk(c);
-        close(c);
-        lg("Wi-Fi connection closed");
-    }
-    return NULL;
-}
-
 static void *setup_thread(void *arg)
 {
     uint8_t *chan = (uint8_t *)chan_mem;
     uint32_t *rec = rec_mem;
     int i, rc = -1;
-    static int ls;
-    pthread_t t;
     (void)arg;
     lg("waiting 30 s for the Bluetooth stack");
     sleep(30);
     find_card();
-    lg("aabt_probe step 2a (%s %s); card log %s", __DATE__, __TIME__, card_log[0] ? card_log : "none");
-    read_hotspot_ip();
-    lg("hotspot details: %s", read_ap(AP_CFG) ? "complete" : "missing (the password has to be entered once: set_key.sh)");
-    lg("hotspot name %d, key %d characters", (int)strlen(ap.ssid), (int)strlen(ap.key));
-    ls = open_listener();
-    if (ls < 0 || pthread_create(&t, NULL, tcp_thread, &ls) != 0) {
-        lg("giving up: cannot listen on the hotspot. Bluetooth is left as it was");
-        return NULL;
+    lg("aabt_probe step 2b (%s %s); card log %s", __DATE__, __TIME__, card_log[0] ? card_log : "none");
+    lg("waiting for the USB half (green menu > AABluetoothTest > Start)");
+    while (!read_ready()) sleep(2);
+    lg("the USB half listens on %s port %d", hotspot_ip, tcp_port);
+    if (!read_ap(AP_CFG)) {
+        lg("hotspot details missing (the password has to be entered once: set_key.sh)");
+        put_file(STATUS, "HOTSPOT PASSWORD MISSING: enter it once (README)\n");
     }
-    pthread_detach(t);
+    lg("hotspot name %d, key %d characters, %s", (int)strlen(ap.ssid), (int)strlen(ap.key),
+       hotspot_on() == 0 ? "looks switched off" : "looks on");
 
     *(void (**)(void *, uint8_t *))(chan + 8) = rf_callback;
     *(uint16_t *)(chan + 0xc) = 0x13ab;
@@ -486,15 +452,7 @@ static void *setup_thread(void *arg)
     if (rc != 0) { lg("giving up: SDP record not added"); return NULL; }
     if (!card_log[0]) find_card();
     lg("SDP record added: the phone can now find Android Auto Wireless on this car");
-    {
-        int fd = open("/tmp/aabt.status", O_WRONLY | O_CREAT | O_TRUNC, 0644);
-        if (fd >= 0) {
-            char s[80];
-            int n = snprintf(s, sizeof s, "registered channel %d\n", a_proto[sizeof a_proto - 1]);
-            if (write(fd, s, n) < 0) { /* nothing */ }
-            close(fd);
-        }
-    }
+    put_file(STATUS, read_ap(AP_CFG) ? "ready for the phone\n" : "HOTSPOT PASSWORD MISSING: enter it once (README)\n");
     return NULL;
 }
 
@@ -508,21 +466,19 @@ __attribute__((constructor)) static void aabt_init(void)
     int k;
     if (!on || strcmp(on, "1") != 0) return;
     unsetenv("AABT_ON");      /* children of btstack: not us */
-    /* The wrapper only preloads into a btstack of the right size; this is
-     * the second check: the ELF header at 0x100000 and its entry point. */
-    if (memcmp((const void *)0x100000, "\177ELF", 4) != 0 ||
-        *(const uint32_t *)0x100018 != 0x117be8) {
-        lg("not the P4521 btstack (ELF header or entry point differs): doing nothing");
-        return;
-    }
-    for (i = 0; i < sizeof fns / sizeof fns[0]; i++)
+    /* The wrapper only preloads into a btstack of the right size; this is the
+     * second check: the entry point, then the code at every address. */
+    if (memcmp((const void *)0x100000, "\177ELF", 4) == 0)
+        for (i = 0; i < sizeof btstacks / sizeof btstacks[0] && !bs; i++)
+            if (*(const uint32_t *)0x100018 == btstacks[i].entry) bs = &btstacks[i];
+    if (!bs) { lg("btstack not known: doing nothing"); return; }
+    for (i = 0; i < F_COUNT; i++)
         for (k = 0; k < 4; k++)
-            if (((const uint32_t *)fns[i].addr)[k] != fns[i].w[k]) {
-                lg("not the P4521 btstack (%s at %#lx differs): doing nothing",
-                   fns[i].name, (unsigned long)fns[i].addr);
+            if (((const uint32_t *)bs->fn[i].addr)[k] != bs->fn[i].w[k]) {
+                lg("not the btstack it looked like (function %d differs): doing nothing", (int)i);
                 return;
             }
-    lg("P4521 btstack found, every address checked");
+    lg("btstack %s, every address checked", bs->name);
     pthread_attr_init(&a);
     pthread_attr_setdetachstate(&a, PTHREAD_CREATE_DETACHED);
     if (pthread_create(&t, &a, setup_thread, NULL) != 0) lg("thread not started");
