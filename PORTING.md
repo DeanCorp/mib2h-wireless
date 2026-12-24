@@ -1,7 +1,7 @@
 # Wireless on other trains, and CarPlay
 
 What is common, what differs per train, and how to add one. State 2026-12-24:
-step 2a passed on the Golf (`MHI2_ER_VWG13_P4521`), step 2b built, not car-tested.
+steps 2a and 2b work on the Golf (`MHI2_ER_VWG13_P4521`), the only car tested.
 
 ## The parts
 
@@ -51,6 +51,11 @@ see a cable, so nothing in them should need changing for any train.
 - Switching the hotspot on dropped the car's own connection to another Wi-Fi; both can run together afterwards.
 - The stock menu never starts a phone it doesn't know: it has to be picked by hand once, then it is remembered by
   the serial number (keep `WLAA0001` the same). So the virtual phone stays plugged in while the phone calls again.
+- After a restart with the volume knob the unit had forgotten the phone each time, so it had to be picked again.
+  A normal switch-off isn't tested yet.
+- Ask for the 128 KB receive buffer: before it the owner called the picture very laggy, with it okay. The car being on
+  another Wi-Fi at the same time made no difference.
+- During a session the phone may open the Bluetooth channel again: offer it nothing, or it drops the working connection.
 - 2.4 GHz is accepted by Android Auto. The phone joins by itself once it has the details.
 - The unit's MirrorLink also connects to port 7501: only other devices on the hotspot count as the phone.
 - The phone may remember the car as wireless, and then refuse the cable (README).

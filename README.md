@@ -9,8 +9,8 @@ Other trains and CarPlay: [PORTING.md](PORTING.md). Other projects:
 What it does: adds an "Android Auto Wireless" service to the car's own
 Bluetooth and gives the phone the car's hotspot details. When the phone then
 connects over Wi-Fi, a virtual phone is plugged into the unit's USB system, and
-the unit starts its own Android Auto as if a cable were there. **Not car-tested
-yet.** Calls and music over Bluetooth should be unchanged.
+the unit starts its own Android Auto as if a cable were there. **It works in
+the owner's Golf (2026-12-24); no other car was tested.** Calls and music over Bluetooth should be unchanged.
 
 **Nothing starts by itself.** After every restart you press START in the menu.
 If something goes wrong, restart the unit: that clears everything.
