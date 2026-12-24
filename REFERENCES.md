@@ -24,7 +24,7 @@ its component repos:
   installed by hand (shell commands, edits to `lsd.sh` and `smartphone_integrator.json`).
 
 [congobg/MHI2Q_WiFi_CarPlay](https://github.com/congobg/MHI2Q_WiFi_CarPlay) lists wireless Android Auto too, but for
-the Qualcomm units (MHI2Q), and has no licence: nothing to use here.
+the Qualcomm units (MHI2Q), under PolyForm Noncommercial, which doesn't mix with our GPL-3.0: ideas only, no code.
 
 ## CarPlay only (need an iPhone to test)
 
