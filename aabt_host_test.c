@@ -83,13 +83,13 @@ int main(void)
     /* what the phone reports becomes a line for the green menu, and the USB half gets its time stamp */
     {
         uint8_t good[] = { 0, 2, 0, 6, 8, 0 }, bad[] = { 0, 11, 0, 6, 8, 0xf5, 255, 255, 255, 255, 255, 255, 255, 255, 1 };
-        char st[100];
+        char st[200];
 #define SAYS(w) (c = fopen(STATUS, "r"), st[fread(st, 1, sizeof st - 1, c)] = 0, fclose(c), strstr(st, w) != NULL)
         c = fopen(SESSION, "r"); assert(c && fscanf(c, "%d", &n) == 1 && n == (int)told_at.tv_sec); fclose(c);
         *(uint16_t *)(ev + 8) = sizeof good; *(uint8_t **)(ev + 0xc) = good; rf_callback(chan_mem, ev); assert(SAYS("joined"));
         *(uint16_t *)(ev + 8) = sizeof bad; *(uint8_t **)(ev + 0xc) = bad; rf_callback(chan_mem, ev); assert(SAYS("REFUSED"));
         told_at.tv_sec -= 36; rf_callback(chan_mem, ev); assert(SAYS("SWITCH ON THE HOTSPOT"));
-        put_file(STATUS, "x"); fake_hotspot = 0; tx_busy = 0; ev[0] = 2; rf_callback(chan_mem, ev); assert(SAYS("SWITCH ON THE HOTSPOT"));
+        put_file(STATUS, "x"); fake_hotspot = -1; tx_busy = 0; ev[0] = 2; rf_callback(chan_mem, ev); assert(SAYS("switched on in the unit's Wi-Fi menu?"));
     }
     /* the name and the key never reach the log */
     c = fopen("/tmp/aabt.log", "r"); log[fread(log, 1, sizeof log - 1, c)] = 0; fclose(c);

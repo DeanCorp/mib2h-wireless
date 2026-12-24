@@ -46,9 +46,11 @@ see a cable, so nothing in them should need changing for any train.
 
 - The phone wants the hotspot's password. The unit's file has only the 64-digit key (status -11 in 0.1 s).
 - With the hotspot off, `uap0` still has its address and the file still exists; the phone searches 36 s, then -11.
-  The Bluetooth half says "SWITCH ON THE HOTSPOT". It also logs the network driver's own on/off flag, which we
-  haven't seen with the hotspot off yet: once a log shows it differs, the check can come before the 36 s.
+  The Bluetooth half then says "SWITCH ON THE HOTSPOT". The network driver's flag can't say it earlier: it only
+  tells whether somebody has joined (status 1 with the hotspot on and empty, 3 with the phone).
 - Switching the hotspot on dropped the car's own connection to another Wi-Fi; both can run together afterwards.
+- The stock menu never starts a phone it doesn't know: it has to be picked by hand once, then it is remembered by
+  the serial number (keep `WLAA0001` the same). So the virtual phone stays plugged in while the phone calls again.
 - 2.4 GHz is accepted by Android Auto. The phone joins by itself once it has the details.
 - The unit's MirrorLink also connects to port 7501: only other devices on the hotspot count as the phone.
 - The phone may remember the car as wireless, and then refuse the cable (README).

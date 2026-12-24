@@ -32,7 +32,9 @@ n=0
 while [ ! -f /tmp/wlaa.ready ] && [ $n -lt 8 ]; do sleep 1; n=$((n+1)); done
 if [ -f /tmp/wlaa.ready ]; then
     echo "Started. Unplug the phone, and switch on the hotspot in the Wi-Fi menu."
-    echo "Then leave the phone unlocked with Bluetooth and Wi-Fi on."
+    echo "Leave the phone unlocked with Bluetooth and Wi-Fi on."
+    echo "FIRST TIME: wait a minute, then open the App menu on the unit"
+    echo "and pick 'Android Auto wireless'. Later it starts by itself."
 else
     echo "Loaded, but not listening yet: is the hotspot on? See Status."
 fi

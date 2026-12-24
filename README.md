@@ -63,6 +63,9 @@ Enter it again after changing the hotspot's name or password.
 4. Phone: unplugged, unlocked, Bluetooth and Wi-Fi on, "Wireless Android Auto"
    on in Android Auto's settings.
 5. Green menu > AABluetoothTest > "1. START". Wait up to a minute.
+   **The first time**, open the App (phone) menu on the unit and pick
+   "Android Auto wireless": the unit starts a new phone only when it is picked
+   by hand. You have 5 minutes. After that it should start by itself.
 6. Afterwards "3. Status and log to card", and "2. STOP".
 
 ## Reading the log

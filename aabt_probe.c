@@ -248,8 +248,12 @@ static int read_ready(void)
 }
 
 #define HOTSPOT_OFF "SWITCH ON THE HOTSPOT: in the unit's Wi-Fi menu, then try again\n"
+#define HOTSPOT_ASK "Bluetooth is connected, waiting for the phone to join the hotspot. Is it switched on in the unit's Wi-Fi menu?\n"
 
-/* 1 on, 0 off, -1 cannot tell. A question to the network driver, no command. */
+/* 1 on, -1 cannot tell. A question to the network driver, no command. "Active"
+ * only means that somebody has joined: Golf, 2026-12-24, status 1 with the
+ * hotspot on and nobody on it, 3 with the phone. So it can never say "off";
+ * that comes from the phone (it searches and does not find it). */
 static int hotspot_on(void)
 {
 #ifdef AABT_HOST_TEST
@@ -265,7 +269,7 @@ static int hotspot_on(void)
     if (rc != 0) return -1;
     lg("hotspot status word %#x, media %#x", m.ifm_status, m.ifm_active);
     if (!(m.ifm_status & IFM_AVALID)) return -1;
-    return (m.ifm_status & IFM_ACTIVE) != 0;
+    return (m.ifm_status & IFM_ACTIVE) ? 1 : -1;
 #endif
 }
 
@@ -352,7 +356,7 @@ static void rf_callback(void *chan, uint8_t *p)
         lg("channel open");
         tx_busy = 0;
         if (!read_ready()) { lg("the USB half is not running: nothing sent"); break; }
-        if (hotspot_on() == 0) { lg("the hotspot looks switched off"); put_file(STATUS, HOTSPOT_OFF); }
+        if (hotspot_on() != 1) put_file(STATUS, HOTSPOT_ASK);
         n = build_start_request(f);
         lg_hex("WifiStartRequest", f, n);
         send_frame(chan, f, n, "WifiStartRequest");
@@ -427,7 +431,7 @@ static void *setup_thread(void *arg)
         put_file(STATUS, "HOTSPOT PASSWORD MISSING: enter it once (README)\n");
     }
     lg("hotspot name %d, key %d characters, %s", (int)strlen(ap.ssid), (int)strlen(ap.key),
-       hotspot_on() == 0 ? "looks switched off" : "looks on");
+       hotspot_on() == 1 ? "somebody is on it" : "nobody on it yet");
 
     *(void (**)(void *, uint8_t *))(chan + 8) = rf_callback;
     *(uint16_t *)(chan + 0xc) = 0x13ab;

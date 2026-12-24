@@ -8,6 +8,7 @@
 #define TEST_PORT "17501"
 #endif
 #define WLAA_START_MS 900
+#define WLAA_AWAY_MS 300
 #define WLAA_GONE_MS 60
 #include "wlaa_usb.c"
 #include <assert.h>
@@ -155,6 +156,15 @@ int main(void)
     fd2 = phone(); assert(closed_by_car(fd)); close(fd); assert(wait_present(1, 2000));
     urb_new(&w); BULK->transfer(&hc, &w, ed_out, (uint8_t *)"ping", 4, W_LAST); assert(wait_done(&w, 1000) && w.st == 0);
     assert(recv(fd2, b, 4, MSG_WAITALL) == 4 && !memcmp(b, "ping", 4));
+    /* before the unit has started: the phone hangs up and calls again, the device stays,
+     * and what the unit sends in between reaches the next connection */
+    BULK->disable(&hc, ed_in); assert(closed_by_car(fd2) && wait_present(0, 2000)); close(fd2);
+    session(0); fd = phone(); assert(wait_present(1, 2000));
+    for (i = 0; i < 3; i++) { close(fd); nap(60); assert(present()); fd = phone(); nap(40); assert(present()); }
+    close(fd); nap(100);
+    urb_new(&w); BULK->transfer(&hc, &w, ed_out, (uint8_t *)"wait", 4, W_LAST); nap(50); assert(!is_done(&w) && present());
+    fd2 = phone(); assert(recv(fd2, b, 4, MSG_WAITALL) == 4 && !memcmp(b, "wait", 4) && wait_done(&w, 1000) && w.st == 0);
+    assert(log_has("called again"));
     /* the unit ends Android Auto: the phone is let go */
     BULK->disable(&hc, ed_in); assert(closed_by_car(fd2) && wait_present(0, 2000)); close(fd2);
     /* cancels racing with data, many times: never two answers for one transfer */
@@ -170,6 +180,14 @@ int main(void)
         while (recv(fd, b + 2000, 2000, MSG_DONTWAIT) > 0) { }
     }
     assert(i == 3000 && doubles == 0);
+    close(fd); assert(wait_present(0, 2000));
+    /* a phone that goes away before the start: the device goes too, and a write is answered */
+    session(0); fd = phone(); assert(wait_present(1, 2000)); nap(250); close(fd); nap(100);
+    urb_new(&w); BULK->transfer(&hc, &w, ed_out, b, 4, W_LAST);
+    assert(wait_present(0, 2000) && wait_done(&w, 1000) && w.st == W_ST_ERROR && log_has("went away before"));
+    session(0); fd = phone(); assert(wait_present(1, 2000));             /* a good start clears the count */
+    urb_new(&w); BULK->transfer(&hc, &w, ed_out, b, 4, W_LAST); assert(wait_done(&w, 1000));
+    assert(send(fd, "xy", 2, 0) == 2); urb_new(&u); BULK->transfer(&hc, &u, ed_in, b, 64, W_LAST); assert(wait_done(&u, 1000));
     close(fd); assert(wait_present(0, 2000));
     /* Android Auto never starts, three times: it stops by itself and says so */
     for (i = 0; i < MAX_NO_STARTS; i++) { session(0); fd = phone(); assert(closed_by_car(fd)); close(fd); }

@@ -9,6 +9,11 @@
  * cluster map hook has nothing to know about. When the phone goes, the device
  * is unplugged.
  *
+ * The stock menu never starts a phone it doesn't know yet: it has to be picked
+ * by hand once (connectionHandlingNewDeviceNotCarplay). A phone hangs up after
+ * 10 s of silence and calls again, so until the unit has sent something, the
+ * device stays plugged in while the phone's connections come and go.
+ *
  * C port of the design of devu-vaa, korhojoa/qnx650-rpi-drivers rust/vchiq/vusb
  * (Copyright 2026 korhojoa, Apache-2.0), changed: the connection comes first
  * and the device second, no policy files, one phone at a time.
@@ -47,7 +52,10 @@
 #define WLAA_DIR "/tmp"
 #endif
 #ifndef WLAA_START_MS
-#define WLAA_START_MS 25000       /* how long the unit may take to start Android Auto */
+#define WLAA_START_MS 300000      /* how long the unit may take to start Android Auto */
+#endif
+#ifndef WLAA_AWAY_MS
+#define WLAA_AWAY_MS 30000        /* before that: how long the phone may be away */
 #endif
 #ifndef WLAA_GONE_MS
 #define WLAA_GONE_MS 1500         /* the unit waits 750 ms before it believes a removal */
@@ -298,6 +306,26 @@ static void rescan(void)
 #endif
 }
 
+static pthread_mutex_t send_mx = PTHREAD_MUTEX_INITIALIZER;   /* held while a socket is in use for sending */
+
+/* mx not held. The device stays plugged in; what the unit sends now waits. */
+static void set_stream(int fd)
+{
+    pthread_mutex_lock(&mx);
+    if (data_fd >= 0) shutdown(data_fd, SHUT_RDWR);
+    data_fd = fd; stream_gen++;
+    pthread_cond_broadcast(&cv);
+    pthread_mutex_unlock(&mx);
+}
+
+/* A socket no longer in data_fd: closed once the sender is done with it. */
+static void close_stream(int fd)
+{
+    pthread_mutex_lock(&send_mx);
+    close(fd);
+    pthread_mutex_unlock(&send_mx);
+}
+
 static void nap(int ms)
 {
     struct timespec t = { ms / 1000, (ms % 1000) * 1000000L };
@@ -339,8 +367,6 @@ static void unplug(const char *why)
 }
 
 /* ---- the unit -> the phone -------------------------------------------------- */
-static pthread_mutex_t send_mx = PTHREAD_MUTEX_INITIALIZER;   /* held while a socket is in use for sending */
-
 static int send_all(int fd, uint32_t gen, const uint8_t *p, uint32_t n)
 {
     int stalls = 0, cur;
@@ -521,20 +547,21 @@ static void write_ready(void)
     close(fd);
 }
 
-/* One phone connection, from plug to unplug. Returns a newer connection of the
- * phone that replaces it, or -1. *started: the unit really talked to it. */
+/* From plug to unplug. Returns a newer connection of the phone that replaces a
+ * session that had started, or -1. *started: the unit really talked to it. */
 static int serve_phone(int fd, int s, int *started)
 {
-    int64_t since = now_ms(), report = since;
-    const char *why = NULL;
-    int next = -1, closed;
+    int64_t since = now_ms(), report = since, away = 0;
+    const char *why = NULL, *lost;
+    int next = -1, closed, calls = 1;
     uint32_t outb, inb, last_out = 0, last_in = 0;
     rx_head = rx_len = 0;
-    pthread_mutex_lock(&mx); data_fd = fd; stream_gen++; pthread_mutex_unlock(&mx);
+    set_stream(fd);
     lg("phone connected over the hotspot");
     plug();
     while (!why) {
         struct pollfd p[2];
+        lost = NULL;
         while (serve_in()) { }
         p[0].fd = s; p[0].events = POLLIN; p[0].revents = 0;
         p[1].fd = fd; p[1].events = POLLIN; p[1].revents = 0;
@@ -548,19 +575,33 @@ static int serve_phone(int fd, int s, int *started)
             if (!oldest(in_x)) pthread_cond_timedwait(&cv, &mx, &t);
             pthread_mutex_unlock(&mx);
         }
-        if (poll(p, rx_len < RX_CAP ? 2 : 1, rx_len ? 0 : 200) < 0 && errno != EINTR) why = "poll failed";
-        if (p[1].revents) {
+        if (poll(p, fd >= 0 && rx_len < RX_CAP ? 2 : 1, rx_len ? 0 : 200) < 0 && errno != EINTR) why = "poll failed";
+        if (fd >= 0 && p[1].revents) {
             uint32_t tail = (rx_head + rx_len) % RX_CAP;
             uint32_t room = RX_CAP - rx_len, k = RX_CAP - tail < room ? RX_CAP - tail : room;
             ssize_t n = recv(fd, rx + tail, k, 0);
             if (n > 0) rx_len += (uint32_t)n;
-            else if (n == 0) why = "the phone ended the connection";
-            else if (errno != EINTR && errno != EAGAIN) why = "the connection was lost";
+            else if (n == 0) lost = "the phone ended the connection";
+            else if (errno != EINTR && errno != EAGAIN) lost = "the connection was lost";
         }
-        if (p[0].revents && (next = accept_phone(s)) >= 0) why = "the phone connected again";
+        if (p[0].revents && (next = accept_phone(s)) >= 0) lost = "the phone connected again";
         pthread_mutex_lock(&mx);
         outb = out_bytes; inb = in_bytes; closed = pipe_closed;
         pthread_mutex_unlock(&mx);
+        if (lost && outb) why = lost;
+        else if (lost) {                       /* not started yet: keep the device, change the stream */
+            set_stream(-1);
+            if (fd >= 0) close_stream(fd);
+            fd = next; next = -1;
+            rx_head = rx_len = 0;
+            if (fd < 0) away = now_ms();
+            else {
+                set_stream(fd);
+                if (++calls <= 3 || calls % 10 == 0)
+                    lg("the phone called again (%d): still waiting for the unit to start Android Auto", calls);
+            }
+        }
+        if (fd < 0 && now_ms() - away > WLAA_AWAY_MS) why = "the phone went away before Android Auto started";
         if (closed) why = "the unit ended Android Auto";
         if (!outb && now_ms() - since > WLAA_START_MS) why = "the unit did not start Android Auto";
         if (access(OFF, F_OK) == 0) why = "switched off";
@@ -572,9 +613,7 @@ static int serve_phone(int fd, int s, int *started)
     }
     pthread_mutex_lock(&mx); *started = out_bytes > 0 && in_bytes > 0; pthread_mutex_unlock(&mx);
     unplug(why);
-    pthread_mutex_lock(&send_mx);          /* the sender is done with this socket */
-    close(fd);
-    pthread_mutex_unlock(&send_mx);
+    if (fd >= 0) close_stream(fd);
     nap(WLAA_GONE_MS);
     return next;
 }
