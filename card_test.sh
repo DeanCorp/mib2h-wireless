@@ -222,6 +222,8 @@ head -c 130979 /dev/zero > /sbin/io-usb; : > /tmp/sim_nomount; st; [ $? -ne 0 ] 
 rm -f /tmp/sim_nomount /tmp/mnt_args; st; [ $? -eq 0 ] && grep -q '^Android Auto: started' /tmp/out && grep -q '^Hotspot: on' /tmp/out && ! grep -q CarPlay /tmp/out && ok || { bad start; cat /tmp/out; }
 grep -q -- '-T io-usb -o ioport=0,irq=0,apif=uap0,apport=7501 /tmp/devu-wlaa.so /dev/io-usb/io-usb' /tmp/mnt_args && ok || { bad "mount options"; cat /tmp/mnt_args; }
 st; grep -q 'already running' /tmp/out && [ `wc -l < /tmp/mnt_args` -eq 1 ] && ok || bad "start twice loads once"
+echo "a phone is connected, but Android Auto has NOT started yet" > /tmp/wlaa.state
+sh $D/status.sh > /tmp/out 2>&1; grep -q 'wireless: switched on; a phone is connected, but Android Auto has NOT started yet' /tmp/out && ok || bad "status says what really runs"
 sh $D/wlaa_stop.sh > /dev/null; [ -f /tmp/wlaa.off ] && ok || bad stop
 sh $D/status.sh > /tmp/out 2>&1; grep -q 'wireless: stopped' /tmp/out && ok || bad "status stopped"
 st; grep -q 'on again' /tmp/out && [ ! -f /tmp/wlaa.off ] && [ `wc -l < /tmp/mnt_args` -eq 1 ] && ok || bad "start after stop"

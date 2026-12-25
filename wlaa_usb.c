@@ -52,6 +52,8 @@
 #include <sys/neutrino.h>
 #include <sys/ioctl.h>
 #include <net/if.h>
+#include <net/if_media.h>
+#include <sys/sockio.h>
 #endif
 
 #ifndef WLAA_DIR
@@ -78,6 +80,10 @@
 #define OFF     WLAA_DIR "/wlaa.off"
 #define LOGFILE WLAA_DIR "/wlaa.log"
 #define ACTIVE  WLAA_DIR "/wlaa.active"   /* the time, while Android Auto runs: no new offer to the phone */
+#ifndef WLAA_LEFT_MS
+#define WLAA_LEFT_MS 1000         /* nobody on the hotspot any more and no data for this long: the phone is gone */
+#endif
+#define STATE   WLAA_DIR "/wlaa.state"    /* one line for the Status in the menu */
 #define PHONE   WLAA_DIR "/wlaa.phone"    /* the time, while a phone is connected: wlaa_wifi reads it */
 #define SOCK_BUF (128 * 1024)     /* the most the unit gives (seen in the hook log) */
 #define SESSION_S 90
@@ -183,6 +189,7 @@ static void unmap_buf(void *base, size_t mlen) { munmap(base, mlen); }
 static uint8_t *map_buf(uintptr_t phys, uint32_t len, void **base, size_t *mlen);
 static void unmap_buf(void *base, size_t mlen);
 static int hotspot_ip(void);
+static int hotspot_link(void);
 static int peer_ok(struct in_addr p);
 #endif
 
@@ -520,6 +527,20 @@ static int hotspot_ip(void)
     close(s);
     return ok && my_ip.s_addr != 0;
 }
+/* 1: somebody is on the hotspot, 0: nobody (or it is off), -1: the driver does
+ * not say. A question, no command. Golf: 3 with the phone on it, 1 without. */
+static int hotspot_link(void)
+{
+    struct ifmediareq m;
+    int rc, s = socket(AF_INET, SOCK_DGRAM, 0);
+    if (s < 0) return -1;
+    memset(&m, 0, sizeof m);
+    memcpy(m.ifm_name, ap_if, sizeof ap_if <= sizeof m.ifm_name ? sizeof ap_if : sizeof m.ifm_name);
+    rc = ioctl(s, SIOCGIFMEDIA, &m);
+    close(s);
+    if (rc != 0 || !(m.ifm_status & IFM_AVALID)) return -1;
+    return (m.ifm_status & IFM_ACTIVE) != 0;
+}
 static int peer_ok(struct in_addr p)     /* on the hotspot, and not the unit itself (its MirrorLink asks here too) */
 {
     return p.s_addr != my_ip.s_addr && ((p.s_addr ^ my_ip.s_addr) & htonl(0xffffff00)) == 0;
@@ -602,6 +623,14 @@ static void write_time(const char *file)
     close(fd);
 }
 
+static void write_state(const char *what)
+{
+    int fd = open(STATE, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd < 0) return;
+    if (write(fd, what, strlen(what)) < 0) { /* only Status misses it */ }
+    close(fd);
+}
+
 static void write_ready(void)
 {
     char b[64];
@@ -621,13 +650,15 @@ static int serve_phone(int fd, int s, int *started)
     socklen_t blen = sizeof got;
     const char *why = NULL, *lost;
     int next = -1, closed, calls = 1;
-    int64_t read_ok = since, phone_beat = 0, unread = 0;
+    int64_t read_ok = since, phone_beat = 0, unread = 0, link_at = 0, left = 0;
+    int link, linked = 0, runs = 0;
     uint32_t keep, was_in = 0, cancelled, returned, dead;
     uint32_t outb, inb, last_out = 0, last_in = 0;
     rx_empty();
     set_stream(fd);
     getsockopt(fd, SOL_SOCKET, SO_RCVBUF, &got, &blen);
     lg("phone connected over the hotspot (receive buffer %d)", got);
+    write_state("a phone is connected, but Android Auto has NOT started yet\n");
     plug();
     while (!why) {
         struct pollfd p[2];
@@ -672,6 +703,18 @@ static int serve_phone(int fd, int s, int *started)
         outb = out_bytes; inb = in_bytes; closed = pipe_closed;
         cancelled = n_cancelled; returned = n_returned; dead = n_dead;
         pthread_mutex_unlock(&mx);
+        if (!runs && outb && inb) {
+            runs = 1;
+            lg("the unit started Android Auto, %ld s after the phone came", (long)((now_ms() - since) / 1000));
+            write_state("Android Auto is running\n");
+        }
+        if (now_ms() - link_at >= 200) {       /* the hotspot switched off, or the phone left it: sooner than by silence */
+            link_at = now_ms();
+            link = hotspot_link();
+            if (link == 1) { linked = 1; left = 0; }
+            else if (link == 0 && linked && !left) left = link_at;
+            else if (link < 0) left = 0;
+        }
         if (lost && outb) why = lost;
         else if (lost) {                       /* not started yet: keep the device, change the stream */
             set_stream(-1);
@@ -690,6 +733,7 @@ static int serve_phone(int fd, int s, int *started)
         if (inb != was_in || !rx_len) { was_in = inb; read_ok = now_ms(); }
         if (outb && inb > RUNNING_BYTES && !why) {
             if (now_ms() - read_ok > WLAA_STUCK_MS) why = "the unit stopped reading";
+            else if (!rx_len && left && now_ms() - left > WLAA_LEFT_MS && now_ms() - last_rx > WLAA_LEFT_MS) why = "the phone left the hotspot";
             else if (!rx_len && now_ms() - last_rx > WLAA_SILENT_MS) why = "the phone went silent";
         }
         if (closed) why = "the unit ended Android Auto";
@@ -709,6 +753,7 @@ static int serve_phone(int fd, int s, int *started)
     pthread_mutex_lock(&mx); *started = out_bytes > 0 && in_bytes > 0; pthread_mutex_unlock(&mx);
     unlink(ACTIVE);
     unplug(why);
+    write_state("no phone is connected\n");
     if (fd >= 0) close_stream(fd);
     nap(WLAA_GONE_MS);
     return next;
@@ -791,6 +836,7 @@ static uint32_t hc_init(struct w_hc *hc, uint32_t flags, char *args)
     up = 1;
     read_options(args);
     unlink(READY);
+    write_state("no phone is connected\n");
     lg("devu-wlaa step 3 (%s %s)", __DATE__, __TIME__);
     if (!start_thread(out_thread) || !start_thread(net_thread)) lg("thread not started");
     return 0;

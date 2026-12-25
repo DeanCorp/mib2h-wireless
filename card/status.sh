@@ -34,7 +34,7 @@ if [ -f /tmp/wcp.log ]; then
 fi
 if [ -f /tmp/aabt.started ]; then echo "this boot: btstack was started with the test library"; fi
 if [ -f /tmp/wlaa.off ]; then echo "wireless: stopped"
-elif [ -f /tmp/wlaa.ready ]; then echo "wireless: running"
+elif [ -f /tmp/wlaa.ready ]; then echo "wireless: switched on; `cat /tmp/wlaa.state 2>/dev/null`"
 elif [ -f /tmp/wlaa.loaded ]; then echo "wireless: started, but not listening"
 else echo "wireless: not started since the restart"; fi
 echo "the car's own Wi-Fi: `cat /tmp/wlaa.wifi_mode 2>/dev/null || echo normal, not started`"

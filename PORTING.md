@@ -70,6 +70,11 @@ compares the size of `io-usb`, and the library compares the code at all six addr
   itself until it is picked by hand. Unplugged before that it is `DISCONNECTED`, as with a cable, and started by itself
   within a second of coming back (run 7, 2026-12-24). So the driver unplugs after 4 s of silence; the longest silence a
   session survived was 3.0 s. No Java needed. The new limit itself is not car-tested yet.
+- Golf, 2026-12-26: the hotspot switched off by hand during a session, on again 170 s later. The driver unplugged after
+  4 s of silence, the phone came back, and the unit had not started Android Auto 45 s later (black screen). Earlier starts
+  took 20 to 71 s, so slow or never is not known. Now the driver also asks the network driver whether anybody is still
+  on the hotspot (every 0.2 s) and unplugs after 1 s without anybody and without data. Not car-tested.
+- "Connected" on the unit's screen only means that the virtual phone is plugged in. Status says whether Android Auto runs.
 - One radio for the hotspot and the car's own client: 53 sound gaps in 33 min with the client searching, 6 in 55 min
   without. When the client joined a network the hotspot restarted. `wlaa_wifi` stops the search during a session.
 - The unit's USB system can drop an answer when its 2 s read timer has already run out, and cancels the read

@@ -164,7 +164,7 @@ iPhone the status still tells whether the Apple chip answers.
    **The first time**, open the App (phone) menu on the unit and pick
    "Android Auto wireless": the unit starts a new phone only when it is picked
    by hand. You have 5 minutes. After that it should start by itself, also after
-   a drop. If it doesn't, pick it by hand once more: a session that ended badly
+   a drop. If it doesn't (also with a black screen for more than a minute), pick it by hand once more: a session that ended badly
    makes the unit forget to start it.
 6. Afterwards green menu > Wireless > "1. Status and log to card".
 
