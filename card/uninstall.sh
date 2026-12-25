@@ -55,6 +55,13 @@ if [ -n "$SRC" ]; then
     say "Factory btstack back in place."
 fi
 sync
+A=/mnt/app/eso/aabt
+if [ -f $A/channel_before ] && [ -f $A/wlaa_hotspot ]; then      # the hotspot channel the unit had before
+    CH=`cat $A/channel_before`
+    rm -f $A/hotspot_channel $A/hotspot_width
+    if $A/wlaa_hotspot channel "$CH" < /dev/null 2>/dev/null; then say "Hotspot channel back to $CH (0 = automatic)."
+    else say "HOTSPOT CHANNEL NOT PUT BACK: it was $CH. Green menu, WLAN Adaptation, Channel."; fi
+fi
 rm -f "$FAC"
 rm -rf /mnt/app/eso/aabt /mnt/ota/aabt
 rm -f /mnt/app/eso/hmi/engdefs/aabt.esd /mnt/app/eso/hmi/lsd/mibsettings/apps/mib2h-wireless.* /tmp/wlaa.page

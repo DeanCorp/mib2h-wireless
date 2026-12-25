@@ -72,6 +72,27 @@ own, use the unit's Wi-Fi menu: we follow it. Uninstalling leaves the hotspot as
 There is no second hotspot of our own: the unit starts its Wi-Fi driver with room
 for exactly one (`max_uap_bss=1` in its boot script).
 
+## Channel and width
+
+For Android Auto and CarPlay alike, when the connection stutters where there is much
+other Wi-Fi. Settings page: "Hotspot channel" and "Hotspot width". Green menu:
+WirelessSettings > WirelessChannel, and row 8 for the width.
+
+- **Channel:** Automatic, or 1 to 11. It goes into the unit's own setting and works at once.
+  Until you choose, nothing is changed (the unit uses 11). 1, 6 and 11 don't overlap each other.
+- **Width:** 40 MHz as the car always has it, or 20 MHz: it catches less interference, but
+  carries less at best. The unit has no setting for 20, so our program sets it again after each
+  start of the unit, and whenever the unit starts its hotspot anew. That works without
+  "Start by itself" too.
+- Phones drop out for a few seconds at each change, and join again.
+- One radio: when the car's own Wi-Fi joins a network, the hotspot moves to that network's
+  channel. Keep the car's own Wi-Fi on "paused" or "always off" to hold yours.
+- Uninstalling puts the old channel back; 40 MHz is back after the restart.
+- If the hotspot doesn't come back, restart the unit. The log says so (`wlaa_hotspot_tmp.log`).
+- "Everything here: off" also stops setting the width; the channel stays in the unit's setting.
+
+Not tested in a car yet.
+
 ## Switches
 
 | Menu row | After installing | |
@@ -105,7 +126,10 @@ iPhone the status still tells whether the Apple chip answers.
    section only when the page is on the unit first.
 3. Nothing to do for the hotspot. If Start says it is OFF, switch it on in the
    unit's Wi-Fi menu.
-4. Phone: unplugged, unlocked, Bluetooth and Wi-Fi on, "Wireless Android Auto"
+4. Phone that knew this car before: forget the car in Bluetooth, in Android Auto
+   ("Previously connected cars") and the saved hotspot in Wi-Fi, then pair again. Phones keep the
+   car's old Bluetooth details; without this the first connection is hard to get (Golf).
+   Phone: unplugged, unlocked, Bluetooth and Wi-Fi on, "Wireless Android Auto"
    on in Android Auto's settings.
 5. Start. Wait up to a minute.
    **The first time**, open the App (phone) menu on the unit and pick
@@ -129,7 +153,8 @@ Bluetooth half, `aabt.log`:
 | `refused the hotspot's details at once` | the password is wrong |
 | `CarPlay: services offered` | iPhones can see the car |
 
-Hotspot, `wlaa_hotspot_tmp.log`: switch on or off, and where the password came from.
+Hotspot, `wlaa_hotspot_tmp.log`: switch on or off, where the password came from, and channel
+and width before and after (`hotspot up again: channel 6, 20 MHz`).
 
 CarPlay, `wcp_tmp.log`: `the Apple chip answers`, `the iPhone accepts who we are`,
 `the iPhone accepts the Apple chip`, `STEP 1 WORKS`. A start by itself: `wlaa_boot_tmp.log`.

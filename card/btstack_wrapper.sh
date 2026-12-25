@@ -18,7 +18,9 @@ if [ -z "$SIZE" ] || [ "$SZ" != "$SIZE" ]; then
     exec "$F" "$@"
 fi
 # Start by itself (opt-in). Double background: it is nobody's child afterwards.
-if [ -f /mnt/app/eso/aabt/autostart ] && [ -f /mnt/app/eso/aabt/boot.sh ]; then
+BOOT=0
+for f in autostart hotspot_channel hotspot_width; do if [ -f /mnt/app/eso/aabt/$f ]; then BOOT=1; fi; done
+if [ $BOOT -eq 1 ] && [ -f /mnt/app/eso/aabt/boot.sh ]; then
     ( sh /mnt/app/eso/aabt/boot.sh < /dev/null > /dev/null 2>&1 & )
 fi
 # What the settings page shows of us is in memory: written anew at every start.

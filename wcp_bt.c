@@ -32,6 +32,7 @@
 #include <time.h>
 #include <unistd.h>
 #include "wlaa_ap.h"
+#include "wlaa_uap.h"
 #include "iap2/iap2_auth.h"
 #include "iap2/iap2_ident.h"
 #include "iap2/iap2_link.h"
@@ -169,6 +170,7 @@ static void say(struct phone *p, int n, const char *what)
 static void give_wifi(struct phone *p)
 {
     struct wlaa_ap a;
+    struct uap_radio r;
     iap2_wifi_cfg w;
     if (!ap_read(AP_CFG, &a)) {
         result("The iPhone asked for the hotspot, but its details are missing. Is the hotspot on?");
@@ -177,6 +179,8 @@ static void give_wifi(struct phone *p)
     }
     memset(&w, 0, sizeof w);
     strcpy(w.ssid, a.ssid); strcpy(w.passphrase, a.key);
+    /* the channel it really runs on: the file may say 0 (automatic), and the car's own Wi-Fi can move it */
+    if (uap_radio_get(&r) && r.channel > 0) a.channel = r.channel;
     w.security = IAP2_SEC_WPA2; w.channel = (uint8_t)a.channel;
     lg("hotspot channel %d", a.channel);
     say(p, iap2_wifi_build_reply(&w, p->out, sizeof p->out), "the hotspot's details (not logged)");

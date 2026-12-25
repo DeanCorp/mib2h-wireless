@@ -5,13 +5,15 @@
 A=/mnt/app/eso/aabt
 P=/tmp/wlaa.page
 if [ ! -f $A/unit.conf ]; then rm -f $P; exit 0; fi
-AA=1; CP=0; BOOT=0; WIFI=paused; HS=0
+AA=1; CP=0; BOOT=0; WIFI=paused; HS=0; WIDTH=40
 if [ -f $A/aa_off ]; then AA=0; fi
 if [ -f $A/cp_on ]; then CP=1; fi
 if [ -f $A/autostart ]; then BOOT=1; fi
 if [ -f $A/wifi_mode ]; then WIFI=`cat $A/wifi_mode`; fi
 STATE=`$A/wlaa_hotspot state < /dev/null 2>/dev/null`
 if [ "$STATE" = on ]; then HS=1; fi
+if [ -f $A/hotspot_width ]; then WIDTH=20; fi
+if [ -f $A/hotspot_channel ]; then CH=`cat $A/hotspot_channel`; else CH=`$A/wlaa_hotspot channel < /dev/null 2>/dev/null`; fi
 if [ -f /tmp/wlaa.hotspot_new ]; then
     NAME="changed: restart the unit"; KEY="changed: restart the unit"
 else
@@ -27,6 +29,8 @@ rm -f $P
     echo "CARPLAY=$CP"
     echo "START_BY_ITSELF=$BOOT"
     echo "HOTSPOT=$HS"
+    echo "HOTSPOT_CHANNEL=$CH"
+    echo "HOTSPOT_WIDTH=$WIDTH"
     echo "CAR_WIFI=$WIFI"
     echo "HOTSPOT_NAME=$NAME"
     echo "HOTSPOT_PASSWORD=$KEY"

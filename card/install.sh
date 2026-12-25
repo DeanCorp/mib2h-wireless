@@ -42,7 +42,7 @@ if [ -z "$CONF" ]; then say "Not supported yet: $TRAIN. Nothing changed."; exit 
 say "Unit: $TRAIN"
 . "$CONF"
 for f in libaabt_probe.so devu-wlaa.so wlaa_wifi wlaa_hotspot wcp_bt wlaa_start.sh boot.sh btstack_wrapper.sh aabt.esd lib_app_mount.sh \
-    wlaa_stop.sh switch.sh wifi_mode.sh page.sh page_set.sh hotspot_switch.sh hotspot_new.sh hotspot_old.sh mib2h-wireless.msd mib2h-wireless.idx; do
+    wlaa_stop.sh switch.sh wifi_mode.sh page.sh page_set.sh hotspot_switch.sh hotspot_radio.sh hotspot_new.sh hotspot_old.sh mib2h-wireless.msd mib2h-wireless.idx; do
     if [ ! -f "$D/$f" ]; then say "Missing $D/$f. Nothing changed."; exit 1; fi
 done
 
@@ -101,7 +101,7 @@ put()    # <file on the card> <name on the unit>
 }
 PUT=1
 if ! put "$CONF" unit.conf; then PUT=0; fi
-for f in devu-wlaa.so wlaa_wifi wlaa_hotspot wcp_bt wlaa_start.sh boot.sh lib_app_mount.sh wlaa_stop.sh switch.sh wifi_mode.sh page.sh page_set.sh hotspot_switch.sh hotspot_new.sh hotspot_old.sh libaabt_probe.so; do
+for f in devu-wlaa.so wlaa_wifi wlaa_hotspot wcp_bt wlaa_start.sh boot.sh lib_app_mount.sh wlaa_stop.sh switch.sh wifi_mode.sh page.sh page_set.sh hotspot_switch.sh hotspot_radio.sh hotspot_new.sh hotspot_old.sh libaabt_probe.so; do
     if [ $PUT -eq 1 ] && ! put "$D/$f" $f; then PUT=0; fi
 done
 if [ $PUT -eq 0 ]; then

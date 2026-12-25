@@ -94,8 +94,15 @@ see a cable, so nothing in them should need changing for any train.
   "WLAN Adaptation" has a slider for it. `connectionmanager` watches it: a new value rewrites `/tmp/uaputl.cfg` and restarts the
   hotspot at once, so a connected phone drops and must come back. No unit restart. Nothing stored = 11.
   - The hotspot is always **40 MHz wide**, about half of the 2.4 GHz band or more: channels 1-6 take the one 4 above as well, 7-13 the
-    one 4 below (`Channel=11,4` in the Golf). Automatic picks from 1, 6 and 11. No stored entry for 20 MHz; `sys_cfg_channel N 0`
-    would do it, but `connectionmanager` writes 40 MHz again at the next hotspot start.
+    one 4 below (`Channel=11,4` in the Golf). Automatic picks from 1, 6 and 11. No stored entry for 20 MHz, so `wlaa_hotspot radio` sets it:
+    `bss_stop`, `sys_cfg_channel N 0`, `bss_start`, the order of the unit's own start. `connectionmanager` writes 40 MHz again at
+    its next hotspot start, so `watch` looks for a new `/tmp/uaputl.cfg` and sets it again. Not car-tested.
+  - Which wins at the start of the unit, entry 3 or the `Channel` in the stored hotspot (entry 2), isn't known: so the choice is kept
+    in `/mnt/app/eso/aabt/hotspot_channel` too, and the running channel is compared with it.
+  - The tool `/mnt/app/armle/sbin/uaputl` comes in 10 builds over our trains; all answer `sys_cfg_channel` with the same texts.
+  - `/eso/telephone/start-ap.sh`, the same file on all 64 trains, sets more: `ed_mac_ctrl.conf` (listen before talk, entry 5 of the
+    same setting), deep sleep off, `coex.cfg` (radio time: Bluetooth 40, Wi-Fi 60 in its `acl_config`), and `aggrpriotbl` (no
+    packet bundling for the video class of traffic). We change none of them.
   - One radio: when the car's own Wi-Fi joins a network, the hotspot has to follow that network's channel. A chosen channel
     is only sure to hold with the car's Wi-Fi paused or off.
   - Entry 4 is the transmit power in dBm (9 in the Golf). Leave it alone.

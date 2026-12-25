@@ -10,6 +10,10 @@ C START_BY_ITSELF reboot 1 0
 W START_BY_ITSELF /mnt/app/eso/aabt/page_set.sh
 C HOTSPOT live 1 0
 W HOTSPOT /mnt/app/eso/aabt/page_set.sh
+C HOTSPOT_CHANNEL live 0 1 2 3 4 5 6 7 8 9 10 11
+W HOTSPOT_CHANNEL /mnt/app/eso/aabt/page_set.sh
+C HOTSPOT_WIDTH live 40 20
+W HOTSPOT_WIDTH /mnt/app/eso/aabt/page_set.sh
 I HOTSPOT_NAME
 I HOTSPOT_PASSWORD
 A hotspot_new /mnt/app/eso/aabt/hotspot_new.sh

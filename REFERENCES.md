@@ -37,8 +37,8 @@ mix with our GPL-3.0. Ideas only, no code or files from it. Audi only (A3, A4/A5
 
 - Android Auto over the car's 2.4 GHz with the cluster map at 1280x720 is used in cars on MHI2 (A3 `P5089`). Its author holds
   the map at 30 frames/s and expects no more from 2.4 GHz; map plus music lags where there is much other Wi-Fi.
-- It sets the hotspot to a **20 MHz** channel, and replaces the unit's Wi-Fi driver. We do neither. Check which width our unit
-  uses before thinking about it.
+- It sets the hotspot to a **20 MHz** channel, and replaces the unit's Wi-Fi driver. Our unit uses 40 MHz; 20 is a choice in our
+  menu since 2026-12-25. We keep the factory driver.
 - After the first install every phone must forget the car, in Bluetooth **and** in Android Auto, then pair again: phones
   remember the car's old Bluetooth records. A hotspot joined by hand must be forgotten as well.
 - Settings worth having for both phones: which phone goes first (default phone only / first / all), cable plugged in during a

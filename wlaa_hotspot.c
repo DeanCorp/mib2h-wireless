@@ -9,10 +9,22 @@
  *   wlaa_hotspot new FILE a new made-up name and password, from the next restart;
  *                         the old ones are kept in FILE first (once)
  *   wlaa_hotspot old FILE the name and password in FILE back again
+ *   wlaa_hotspot channel     prints the channel stored in the unit: 0 (automatic) to 13
+ *   wlaa_hotspot channel N   stores another, 0 to 13; the unit uses it at once
+ *   wlaa_hotspot radio       the running hotspot on the channel and width chosen in our menu
+ *   wlaa_hotspot radio 40    the same, and back to the unit's own width
+ *   wlaa_hotspot running     prints channel and width of the running hotspot
  *
  * Both go through the unit's own settings, with its own tool "pc", as its
  * engineering screen "WLAN Adaptation" does: entry 41 is the hotspot switch
- * (0 off, 1 on), entry 39 the current password. No Wi-Fi command is run.
+ * (0 off, 1 on), entry 39 the current password, and entry 3 of 1062713629 the
+ * channel. No Wi-Fi command is run for these.
+ *
+ * Only the width has no setting in the unit: it always uses 40 MHz. When 20 is
+ * chosen, "radio" does what the unit's own start-ap.sh does, with the same tool:
+ * bss_stop, the new channel and width, bss_start. Phones drop out for a moment.
+ * "watch" does it again whenever the unit has set up its hotspot anew. Nothing is
+ * done when nothing was chosen, when it is right already, or with the hotspot off.
  *
  * A password counts only when the key made from it (WPA2: PBKDF2-SHA1, 4096
  * rounds, the name as salt) is the key the Wi-Fi driver really uses. So a wrong
@@ -37,6 +49,7 @@
 #include <time.h>
 #include <unistd.h>
 #include "wlaa_ap.h"
+#include "wlaa_uap.h"
 
 #ifndef WLAA_DIR
 #define WLAA_DIR "/tmp"
@@ -53,6 +66,16 @@
 #ifndef PAGE
 #define PAGE "/mnt/app/eso/aabt/page.sh"
 #endif
+#ifndef CHOICE
+#define CHOICE "/mnt/app/eso/aabt/hotspot_"     /* + channel, width: chosen in our menu, else not there */
+#endif
+#ifndef SETTLE
+#define SETTLE 3            /* seconds the hotspot must have been up, unchanged, before we touch it */
+#endif
+#ifndef SETTLE_MAX
+#define SETTLE_MAX 25
+#endif
+#define LOCK WLAA_DIR "/wlaa.radio_lock"
 #define LOGF WLAA_DIR "/wlaa_hotspot.log"
 
 static void lg(const char *fmt, ...)
@@ -162,44 +185,8 @@ static int fits(const char *pw, const struct wlaa_ap *a)
 /* Its answer, or -1. It never keeps us longer than PC_WAIT seconds. */
 static int pc(const char *entry, const char *value, char *out, size_t cap)
 {
-    int p[2], st = 0, i, ok = 0;
-    size_t n = 0;
-    struct timespec t;
-    long end;
-    pid_t c;
-    out[0] = 0;
-    if (pipe(p) != 0) return -1;
-    c = fork();
-    if (c < 0) { close(p[0]); close(p[1]); return -1; }
-    if (c == 0) {
-        int nul = open("/dev/null", O_RDWR);
-        dup2(nul, 0); dup2(p[1], 1); dup2(nul, 2);
-        for (i = 3; i < 64; i++) close(i);
-        execl(PC, "pc", entry, value, (char *)NULL);
-        _exit(127);
-    }
-    close(p[1]);
-    clock_gettime(CLOCK_MONOTONIC, &t);
-    end = (long)t.tv_sec + PC_WAIT;
-    for (;;) {
-        fd_set r;
-        struct timeval tv = { 1, 0 };
-        ssize_t k;
-        clock_gettime(CLOCK_MONOTONIC, &t);
-        if ((long)t.tv_sec >= end) break;
-        FD_ZERO(&r); FD_SET(p[0], &r);
-        if (select(p[0] + 1, &r, NULL, NULL, &tv) <= 0) continue;
-        if (n >= cap - 1) break;
-        k = read(p[0], out + n, cap - 1 - n);
-        if (k <= 0) { ok = k == 0; break; }
-        n += (size_t)k;
-    }
-    out[n] = 0;
-    close(p[0]);
-    if (!ok) kill(c, SIGKILL);
-    if (waitpid(c, &st, 0) != c) return -1;
-    if (ok && WIFEXITED(st) && WEXITSTATUS(st) == 127) return -1;
-    return ok ? (int)n : -1;
+    char *v[] = { (char *)PC, (char *)entry, (char *)value, NULL };
+    return run_tool(v, PC_WAIT, out, cap);
 }
 
 /* 1 on, 0 off, -1 the unit does not say */
@@ -209,6 +196,128 @@ static int switch_state(void)
     if (pc("i:28836065:41", NULL, b, sizeof b) <= 0) return -1;
     b[strcspn(b, "\r\n")] = 0;
     return strcmp(b, "1") == 0 ? 1 : strcmp(b, "0") == 0 ? 0 : -1;
+}
+
+/* ---- channel and width ---------------------------------------------------- */
+#define CHANNEL "i:1062713629:3"
+
+static int small_number(const char *t, int max)         /* 0 to max, nothing else; or -1 */
+{
+    int l = (int)strcspn(t, "\r\n"), v;
+    if (l < 1 || l > 2 || !isdigit((uint8_t)t[0]) || (l == 2 && !isdigit((uint8_t)t[1]))) return -1;
+    v = atoi(t);
+    return v <= max ? v : -1;
+}
+static int stored_channel(void)
+{
+    char b[64];
+    return pc(CHANNEL, NULL, b, sizeof b) > 0 ? small_number(b, 13) : -1;
+}
+static int chosen(const char *what, int max)            /* -1: nothing chosen */
+{
+    char p[200], b[16] = "";
+    FILE *f;
+    snprintf(p, sizeof p, "%s%s", CHOICE, what);
+    f = fopen(p, "r");
+    if (!f) return -1;
+    if (!fgets(b, sizeof b, f)) b[0] = 0;
+    fclose(f);
+    return small_number(b, max);
+}
+
+/* One at a time: the menu and the watcher may both want it. */
+static int lock(void)
+{
+    struct stat st;
+    int i, fd;
+    for (i = 0; i < 2 * SETTLE_MAX + 20; i++) {
+        fd = open(LOCK, O_WRONLY | O_CREAT | O_EXCL, 0600);
+        if (fd >= 0) {
+            char b[16];
+            int n = snprintf(b, sizeof b, "%ld\n", (long)getpid());
+            if (write(fd, b, n) != n) { close(fd); unlink(LOCK); return 0; }
+            close(fd);
+            return 1;
+        }
+        if (stat(LOCK, &st) == 0) {                     /* its owner is gone: take it away */
+            char b[16] = "";
+            long who = 0;
+            if ((fd = open(LOCK, O_RDONLY)) >= 0) { if (read(fd, b, sizeof b - 1) > 0) who = atol(b); close(fd); }
+            if (who > 1 && kill((pid_t)who, 0) != 0 && errno == ESRCH) { unlink(LOCK); continue; }
+        }
+        sleep(1);
+    }
+    return 0;
+}
+
+static int started(void)
+{
+    char b[256];
+    return uap("sys_cfg_bss_status", NULL, NULL, b, sizeof b) > 0 && strstr(b, "= started") != NULL;
+}
+/* The unit writes its file, then sets up and starts the hotspot, in some seconds. */
+static int settled(void)
+{
+    struct stat st, was;
+    int i, same = 0;
+    memset(&was, 0, sizeof was);
+    for (i = 0; i < SETTLE_MAX; i++) {
+        if (stat(AP_CFG, &st) != 0) return 0;
+        if (st.st_mtime != was.st_mtime || st.st_size != was.st_size || st.st_ino != was.st_ino || !started()) same = 0;
+        else if (++same >= SETTLE) return 1;
+        was = st;
+        sleep(1);
+    }
+    return 0;
+}
+
+static int right(const struct uap_radio *r, int ch, int mode)
+{
+    if ((r->mode & 6) != (mode & 6)) return 0;
+    return ch == 0 ? (r->mode & 1) : r->channel == ch && !(r->mode & 1);
+}
+
+/* 1 right (now or already), 0 left alone, -1 it did not work */
+static int radio(int own_width)
+{
+    int ch = chosen("channel", 13), w = chosen("width", 40), mode, i, rc = -1;
+    struct wlaa_ap a;
+    struct uap_radio r, now;
+    char c[8], m[8], b[512];
+    if (w != 20) w = -1;
+    if (ch < 0 && w < 0 && !own_width) return 0;
+    if (!lock()) { lg("channel and width: another one is busy with it"); return 0; }
+    if (switch_state() != 1 || !settled()) { lg("channel and width: the hotspot is not up"); rc = 0; goto out; }
+    if (ch < 0) { ap_read_cfg(AP_CFG, &a); ch = a.channel; memset(&a, 0, sizeof a); }
+    if (ch < 0 || ch > 13) { lg("channel and width: odd channel in the unit's file"); rc = 0; goto out; }
+    /* as the unit does it: 1-6 with the channel above, the rest with the one below */
+    mode = (ch == 0) | (w == 20 ? 0 : ch <= 6 ? 2 : 4);
+    if (!uap_radio_get(&r)) { lg("channel and width: the Wi-Fi tool's answer is not one we know"); rc = 0; goto out; }
+    if (right(&r, ch, mode)) { lg("channel %d, %d MHz: as chosen", r.channel, r.mode & 6 ? 40 : 20); rc = 1; goto out; }
+    lg("channel %d, %d MHz: to be %d, %d MHz", r.channel, r.mode & 6 ? 40 : 20, ch, mode & 6 ? 40 : 20);
+    snprintf(c, sizeof c, "%d", ch); snprintf(m, sizeof m, "%d", mode);
+    uap("bss_stop", NULL, NULL, b, sizeof b);
+    if (uap("sys_cfg_channel", c, m, b, sizeof b) < 0 || !strstr(b, "successful")) {
+        lg("the Wi-Fi tool did not take channel %s mode %s", c, m);
+        snprintf(c, sizeof c, "%d", r.mode & 1 ? 0 : r.channel); snprintf(m, sizeof m, "%d", r.mode);
+        uap("sys_cfg_channel", c, m, b, sizeof b);
+    }
+    for (i = 0; i < 4; i++) {                           /* whatever happened: the hotspot comes back */
+        uap("bss_start", NULL, NULL, b, sizeof b);
+        sleep(1);
+        if (started()) break;
+        lg("the hotspot did not start yet");
+    }
+    if (i == 4) lg("THE HOTSPOT DID NOT COME BACK: restart the unit");
+    else if (!uap_radio_get(&now)) lg("hotspot up again, channel and width not readable");
+    else {
+        lg("hotspot up again: channel %d, %d MHz", now.channel, now.mode & 6 ? 40 : 20);
+        if (right(&now, ch, mode)) rc = 1;
+        else lg("not as chosen: does the car's own Wi-Fi use another channel?");
+    }
+out:
+    unlink(LOCK);
+    return rc;
 }
 
 /* The settings page shows name and password: its values are renewed. */
@@ -503,6 +612,40 @@ int main(int argc, char **argv)
         puts(i == 0 ? "Hotspot: off." : "Hotspot: could not switch it off. Use the Wi-Fi menu.");
         return i == 0 ? 0 : 1;
     }
+    if (argc == 2 && strcmp(argv[1], "channel") == 0) {
+        int c = stored_channel();
+        if (c < 0) return 1;
+        printf("%d\n", c);
+        return 0;
+    }
+    if (argc == 3 && strcmp(argv[1], "channel") == 0) {
+        char b[256];
+        int c = small_number(argv[2], 13), was = stored_channel(), i;
+        if (c < 0) return 2;
+        if (was < 0) { lg("stored channel: no answer, nothing changed"); return 1; }
+        if (was == c) return 0;
+        snprintf(b, sizeof b, "%d", c);
+        { char o[256]; pc(CHANNEL, b, o, sizeof o); }
+        for (i = 0; i < 5 && stored_channel() != c; i++) sleep(1);
+        i = stored_channel() == c;
+        if (i && switch_state() == 1) {                  /* the unit now sets its hotspot up anew */
+            struct wlaa_ap a;
+            int k, there = 0;
+            for (k = 0; k < 10 && !there; k++) { ap_read_cfg(AP_CFG, &a); there = a.channel == c; if (!there) sleep(1); }
+            memset(&a, 0, sizeof a);
+            if (!there) lg("the unit has not used the new channel yet");
+        }
+        lg("stored channel: %d, was %d%s", c, was, i ? "" : ": NOT TAKEN by the unit");
+        return i ? 0 : 1;
+    }
+    if (argc == 2 && strcmp(argv[1], "running") == 0) {
+        struct uap_radio r;
+        if (!started() || !uap_radio_get(&r)) return 1;
+        printf("%d %d\n", r.channel, r.mode & 6 ? 40 : 20);
+        return 0;
+    }
+    if (argc >= 2 && argc <= 3 && strcmp(argv[1], "radio") == 0 && (argc == 2 || strcmp(argv[2], "40") == 0))
+        return radio(argc == 3) < 0 ? 1 : 0;
     if (argc == 3 && strcmp(argv[1], "new") == 0) {
         char name[16] = "MIB-", pw[16];
         int rc = 0;
@@ -526,7 +669,7 @@ int main(int argc, char **argv)
     if (argc == 2 && strcmp(argv[1], "find") == 0) return find_password() ? 0 : 1;
     if (argc == 2 && strcmp(argv[1], "watch") == 0) {
         struct stat st, was;
-        int i, ok = 0, wait = 3;
+        int i, ok = 0, wait = 3, fresh = 0;
         time_t next = 0;
         struct timespec t;
         setsid();
@@ -536,16 +679,17 @@ int main(int argc, char **argv)
         for (;;) {
             clock_gettime(CLOCK_MONOTONIC, &t);
             if (stat(AP_CFG, &st) != 0) memset(&st, 0, sizeof st);
-            if (st.st_mtime != was.st_mtime || st.st_size != was.st_size || st.st_ino != was.st_ino) { was = st; ok = 0; wait = 3; next = 0; }
+            if (st.st_mtime != was.st_mtime || st.st_size != was.st_size || st.st_ino != was.st_ino) { was = st; ok = 0; wait = 3; next = 0; fresh = st.st_size > 0; }
             if (!ok && st.st_size && t.tv_sec >= next) {
                 ok = find_password();
                 if (ok && access(PAGE, R_OK) == 0) run_page();
                 next = t.tv_sec + wait;                  /* a failure: again, less and less often */
                 if (wait < 60) wait *= 2;
             }
+            if (fresh) { fresh = 0; radio(0); }          /* once for each hotspot the unit sets up */
             sleep(2);
         }
     }
-    fputs("usage: wlaa_hotspot on|off|state|find|watch, new|old FILE\n", stderr);
+    fputs("usage: wlaa_hotspot on|off|state|find|watch|channel [N]|radio [40]|running, new|old FILE\n", stderr);
     return 2;
 }

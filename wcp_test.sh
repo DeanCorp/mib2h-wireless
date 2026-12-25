@@ -7,7 +7,7 @@ one() {
     for s in iap2/iap2_link iap2/iap2_msg iap2/iap2_auth iap2/iap2_ident; do
         cc -g -O1 $f -Iiap2 -c $s.c -o "$O/$1_$(basename $s).o" || return 1
     done
-    cc -g -O1 -Wall -Wextra -Wno-pointer-to-int-cast $f -Iiap2 -DWLAA_DIR="\"$D\"" -DAP_CFG="\"$D/cfg\"" -DAP_KEY="\"$D/key\"" -DIAP2_CFG="\"$D/iap2.cfg\"" \
+    cc -g -O1 -Wall -Wextra -Wno-pointer-to-int-cast $f -Iiap2 -DWLAA_DIR="\"$D\"" -DAP_CFG="\"$D/cfg\"" -DAP_KEY="\"$D/key\"" -DUAPUTL="\"$D/uap\"" -DIAP2_CFG="\"$D/iap2.cfg\"" \
         -o "$O/t_$1" wcp_bt_test.c "$O/$1_"*.o -lpthread && "$O/t_$1"
 }
 one plain > "$O/plain.log" 2>&1 & a=$!

@@ -59,5 +59,64 @@ script
     label   "7. Hotspot: old name and password back"
 
 script
+    value   sys 1 0x0100 "/fs/sda0/aabt/width_switch.sh"
+    label   "8. Hotspot width: 20 / 40 MHz"
+
+script
     value   sys 1 0x0100 "/fs/sda0/aabt/all_switch.sh"
-    label   "8. Everything here: off / on"
+    label   "9. Everything here: off / on"
+
+screen WirelessChannel WirelessSettings
+
+keyValue
+    value   String sys 0x00000000 0
+    label   "Phones drop out for a moment and come back."
+    poll    0
+
+script
+    value   sys 1 0x0100 "/fs/sda0/aabt/ch/0.sh"
+    label   "Automatic"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/aabt/ch/1.sh"
+    label   "Channel 1"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/aabt/ch/2.sh"
+    label   "Channel 2"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/aabt/ch/3.sh"
+    label   "Channel 3"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/aabt/ch/4.sh"
+    label   "Channel 4"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/aabt/ch/5.sh"
+    label   "Channel 5"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/aabt/ch/6.sh"
+    label   "Channel 6"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/aabt/ch/7.sh"
+    label   "Channel 7"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/aabt/ch/8.sh"
+    label   "Channel 8"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/aabt/ch/9.sh"
+    label   "Channel 9"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/aabt/ch/10.sh"
+    label   "Channel 10"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/aabt/ch/11.sh"
+    label   "Channel 11"

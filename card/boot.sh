@@ -1,6 +1,7 @@
 #!/bin/sh
 # Wireless test: START by itself after a restart. Run by btstack_wrapper.sh, once
-# per boot, only when "Start by itself" was switched on in the menu.
+# per boot, only when "Start by itself" was switched on in the menu, or a hotspot
+# channel or width was chosen (then only the hotspot is set, nothing is started).
 # Guard: the count in /mnt/ota/aabt/boots goes up before each start and back to 0
 # when the unit has run for 90 s afterwards. After three starts in a row that
 # did not last, nothing starts any more until it is switched on again.
@@ -11,7 +12,11 @@ unset LD_PRELOAD AABT_ON
 A=/mnt/app/eso/aabt
 G=/mnt/ota/aabt
 L=/tmp/wlaa.boot
-if [ -f $L ] || [ -f $A/off ] || [ ! -f $A/autostart ] || [ ! -f $A/unit.conf ]; then exit 0; fi
+if [ -f $L ] || [ -f $A/off ] || [ ! -f $A/unit.conf ]; then exit 0; fi
+AUTO=0; RADIO=0
+if [ -f $A/autostart ]; then AUTO=1; fi
+if [ -f $A/hotspot_channel ] || [ -f $A/hotspot_width ]; then RADIO=1; fi
+if [ $AUTO$RADIO = 00 ]; then exit 0; fi
 echo "waiting for the unit" > $L
 . $A/unit.conf
 if [ -r /dev/ooc/startup ]; then
@@ -27,7 +32,7 @@ sleep ${AABT_SETTLE:-15}
 N=`cat $G/boots 2>/dev/null`
 case "$N" in 0|1|2|3) ;; *) N=0 ;; esac
 if [ $N -ge 3 ]; then
-    echo "NOT STARTED: three starts in a row did not last. Switch 'Start by itself' off and on to try again" > $L
+    echo "NOT STARTED: three starts in a row did not last. Switch 'Start by itself' off and on, or choose the hotspot width again, to try again" > $L
     exit 0
 fi
 mkdir -p $G 2>/dev/null
@@ -35,8 +40,14 @@ N=$((N+1))
 echo $N > $G/boots 2>/dev/null
 sync
 if [ "`cat $G/boots 2>/dev/null`" != $N ]; then echo "not started: cannot keep count in $G" > $L; exit 0; fi
-echo "started by itself:" > $L
-sh $A/wlaa_start.sh >> $L 2>&1
+if [ $AUTO -eq 1 ]; then echo "started by itself:" > $L; else echo "only the hotspot's channel and width:" > $L; fi
+if [ $RADIO -eq 1 ] && [ -f $A/wlaa_hotspot ] && [ ! -f /tmp/wlaa.hotspot_watch ]; then
+    : > /tmp/wlaa.hotspot_watch
+    $A/wlaa_hotspot radio < /dev/null > /dev/null 2>&1
+    echo "hotspot running on: `$A/wlaa_hotspot running < /dev/null 2>/dev/null` (channel, MHz)" >> $L
+    $A/wlaa_hotspot watch < /dev/null > /dev/null 2>&1 &      # again whenever the unit starts its hotspot anew
+fi
+if [ $AUTO -eq 1 ]; then sh $A/wlaa_start.sh >> $L 2>&1; fi
 sleep ${AABT_PROVEN:-90}
 echo 0 > $G/boots
 exit 0

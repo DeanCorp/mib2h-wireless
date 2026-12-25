@@ -10,7 +10,7 @@ B=/mnt/app/eso/bin/apps/btstack; E=/mnt/app/eso/hmi/engdefs/aabt.esd
 mkdir -p /mnt/ota; snap() { find /mnt/app /mnt/ota -type f | $T/sort | while read f; do $T/md5sum "$f"; done; }
 unit()
 {
-    rm -rf /mnt/app/eso /mnt/ota/aabt /dev/ooc /tmp/wcp* /tmp/uaputl.cfg /tmp/hs_calls /tmp/sim_hs /tmp/sim_nonew /fs /net/rcc/dev/shmem /tmp/aabt* /tmp/wlaa* /tmp/devu-wlaa.so /tmp/mnt_args /tmp/sim_free
+    rm -rf /mnt/app/eso /mnt/ota/aabt /dev/ooc /tmp/wcp* /tmp/uaputl.cfg /tmp/hs_calls /tmp/sim_hs /tmp/sim_ch /tmp/sim_no* /fs /net/rcc/dev/shmem /tmp/aabt* /tmp/wlaa* /tmp/devu-wlaa.so /tmp/mnt_args /tmp/sim_free
     mkdir -p /mnt/app/eso/bin/apps /mnt/app/eso/hmi/engdefs /net/rcc/dev/shmem ${1:-/fs/sda0}
     CARD=${1:-/fs/sda0}; D=$CARD/aabt
     cp -R /w/dist/aabt-step2b/. $CARD/
@@ -37,13 +37,13 @@ rm -f /bin/df; { echo '#!/bin/sh'; echo 'echo "/dev/mnand0t177 1404880 912191 `c
 helper()
 {
     { echo '#!/bin/sh'; echo 'echo "$*" >> /tmp/wlaa_helper'; } > $D/wlaa_wifi
-    { echo '#!/bin/sh'; echo 'echo "$*" >> /tmp/hs_calls; case "$1" in on) echo 1 > /tmp/sim_hs; echo "Hotspot: on." ;; off) echo 0 > /tmp/sim_hs; echo "Hotspot: off." ;; state) [ "`cat /tmp/sim_hs 2>/dev/null`" = 1 ] && echo on || echo off ;; new) [ -f /tmp/sim_nonew ] && exit 1; echo "the old ones" > "$2"; echo "New hotspot" ;; old) [ -f "$2" ] || exit 1 ;; esac; exit 0'; } > $D/wlaa_hotspot
+    { echo '#!/bin/sh'; echo 'echo "$*" >> /tmp/hs_calls; case "$1" in on) echo 1 > /tmp/sim_hs; echo "Hotspot: on." ;; off) echo 0 > /tmp/sim_hs; echo "Hotspot: off." ;; state) [ "`cat /tmp/sim_hs 2>/dev/null`" = 1 ] && echo on || echo off ;; new) [ -f /tmp/sim_nonew ] && exit 1; echo "the old ones" > "$2"; echo "New hotspot" ;; old) [ -f "$2" ] || exit 1 ;; channel) if [ -n "$2" ]; then [ -f /tmp/sim_nochan ] && exit 1; echo $2 > /tmp/sim_ch; else cat /tmp/sim_ch 2>/dev/null; fi ;; radio) [ -f /tmp/sim_noradio ] && exit 1 ;; running) echo "6 20" ;; esac; exit 0'; } > $D/wlaa_hotspot
     { echo '#!/bin/sh'; echo '[ -f /tmp/sim_nochip ] && { echo "NO CHIP" > /tmp/wcp.status; exit 1; }'; echo 'echo run >> /tmp/wcp_runs; echo 57342 > /tmp/wcp.ready; echo "Apple chip ok" > /tmp/wcp.status'; } > $D/wcp_bt
 }
 st() { sh $D/wlaa_start.sh > /tmp/out 2>&1; }
 # two halves, each in a container of its own: "switches", and everything else
 if [ "$1" = switches ]; then
-A=/mnt/app/eso/aabt; unit; helper; sh $D/install.sh > /dev/null 2>&1
+A=/mnt/app/eso/aabt; unit; echo 11 > /tmp/sim_ch; helper; sh $D/install.sh > /dev/null 2>&1
 # the shared settings page: our section, through its own setter
 P=/tmp/wlaa.page; M=$A/page_set.sh; v() { sed -n "s/^$1=//p" $P; }
 [ "`v ANDROID_AUTO``v CARPLAY``v START_BY_ITSELF``v CAR_WIFI`" = 100paused ] && ls -l $P | grep -q '^-rw------- ' && ok || { bad "page values after install"; cat $P; }
@@ -52,6 +52,22 @@ mkdir -p /mnt/app/eso/hmi/lsd/mibsettings/apps; sh $D/install.sh > /tmp/out 2>&1
 for f in `sed -n 's/^[AW] [^ ]* //p' $D/mib2h-wireless.idx`; do [ -f $f ] && ok || bad "page names $f"; done
 for k in "ANDROID_AUTO 0" "ANDROID_AUTO 0" "ANDROID_AUTO 1" "CARPLAY 1" "CARPLAY 0" "START_BY_ITSELF 1" "START_BY_ITSELF 0" "HOTSPOT 1" "HOTSPOT 0" "HOTSPOT 1" "CAR_WIFI off" "CAR_WIFI normal" "CAR_WIFI paused"; do
     set -- $k; sh $M $1 $2 > /tmp/out 2>&1; [ $? -eq 0 ] && [ "`v $1`" = $2 ] && ok || { bad "page sets $k"; cat /tmp/out; }; done
+# hotspot channel and width
+[ "`v HOTSPOT_CHANNEL`:`v HOTSPOT_WIDTH`" = 11:40 ] && [ ! -f $A/hotspot_channel ] && ok || bad "page shows the unit's own channel"
+: > /tmp/sim_nochan; sh $M HOTSPOT_CHANNEL 3 > /dev/null 2>&1; [ $? -ne 0 ] && [ ! -f $A/hotspot_channel ] && ok || bad "channel not taken: not kept"; rm -f /tmp/sim_nochan $A/channel_before
+mv /tmp/sim_ch /tmp/sim_ch1; sh $M HOTSPOT_CHANNEL 3 > /dev/null 2>&1; [ $? -ne 0 ] && [ ! -f $A/channel_before ] && ok || bad "channel unknown: nothing changed"; mv /tmp/sim_ch1 /tmp/sim_ch
+for k in 0 1 2 3 4 5 6 7 8 9 10 11; do sh $M HOTSPOT_CHANNEL $k > /tmp/out 2>&1; [ $? -eq 0 ] && [ "`v HOTSPOT_CHANNEL`" = $k ] && [ "`cat /tmp/sim_ch`" = $k ] && [ "`cat $A/hotspot_channel`" = $k ] && ok || { bad "page sets channel $k"; cat /tmp/out; }; done
+[ "`cat $A/channel_before`" = 11 ] && ok || bad "the first channel is kept"
+for k in 0 1 2 3 4 5 6 7 8 9 10 11; do sh $D/ch/$k.sh > /tmp/out 2>&1; [ $? -eq 0 ] && [ "`cat /tmp/sim_ch`" = $k ] && grep -q '^Channel: ' /tmp/out && ok || { bad "menu sets channel $k"; cat /tmp/out; }; done
+sh $M HOTSPOT_WIDTH 20 > /tmp/out 2>&1; [ $? -eq 0 ] && [ "`v HOTSPOT_WIDTH`" = 20 ] && grep -q 'Running: channel 6, 20 MHz' /tmp/out && ok || { bad "width 20"; cat /tmp/out; }
+sh $D/width_switch.sh > /tmp/out 2>&1; [ "`v HOTSPOT_WIDTH`" = 40 ] && [ ! -f $A/hotspot_width ] && grep -q '^radio 40' /tmp/hs_calls && ok || bad "width back"
+sh $D/width_switch.sh > /tmp/out 2>&1; [ "`cat $A/hotspot_width`" = 20 ] && ok || bad "width turned over"
+: > /tmp/sim_noradio; sh $M HOTSPOT_WIDTH 20 > /tmp/out 2>&1; [ $? -ne 0 ] && grep -q 'restart the unit' /tmp/out && ok || bad "width not taken now"; rm -f /tmp/sim_noradio
+echo 0 > /tmp/sim_hs; : > /tmp/hs_calls; sh $M HOTSPOT_CHANNEL 5 > /tmp/out 2>&1; [ $? -eq 0 ] && grep -q 'when the hotspot is on' /tmp/out && ! grep -q '^radio' /tmp/hs_calls && ok || bad "channel with the hotspot off"; echo 1 > /tmp/sim_hs
+for k in "HOTSPOT_CHANNEL 12" "HOTSPOT_CHANNEL x" "HOTSPOT_CHANNEL -1" "HOTSPOT_CHANNEL" "HOTSPOT_WIDTH 80" "HOTSPOT_WIDTH"; do sh $M $k > /dev/null 2>&1; [ $? -ne 0 ] && ok || bad "page refuses $k"; done
+[ "`cat /tmp/sim_ch`" = 5 ] && ok || bad "refused ones change nothing"
+[ `grep -c '^watch' /tmp/hs_calls` -le 1 ] && ok || bad "one watcher"
+sh $D/status.sh > /tmp/out 2>&1; grep -q 'chosen channel 5, width 20; running: 6 20' /tmp/out && ok || bad "status channel"
 [ ! -f $A/aa_off ] && [ ! -f $A/cp_on ] && [ ! -f $A/autostart ] && ok || bad "page leaves the switches as set"
 for k in "CAR_WIFI 1" "HOTSPOT 2" "NAME x" "ANDROID_AUTO"; do sh $M $k > /dev/null 2>&1; [ $? -ne 0 ] && ok || bad "page refuses $k"; done
 { echo 'ap_config={'; echo ' SSID="My Car"'; echo '}'; } > /tmp/uaputl.cfg; echo secret88 > /tmp/wlaa.key; sh $A/page.sh; [ "`v HOTSPOT_NAME`" = "My Car" ] && [ "`v HOTSPOT_PASSWORD`" = secret88 ] && ok || bad "page shows the hotspot"
@@ -75,7 +91,10 @@ fresh; sh $D/cp_switch.sh > /dev/null; st; [ $? -ne 0 ] && grep -q 'both switche
 sh $D/aa_switch.sh > /dev/null; [ ! -f $A/aa_off ] && [ ! -f $A/cp_on ] && ok || bad "switches back"
 AABT_HOTSPOT_WAIT=0; export AABT_HOTSPOT_WAIT; AABT_SETTLE=0; AABT_PROVEN=0; export AABT_SETTLE AABT_PROVEN; : > /tmp/uaputl.cfg; mkdir -p /dev/io-usb; : > /dev/io-usb/io-usb
 boot() { fresh; rm -f /tmp/aabt.started; $B > /dev/null 2>&1; sleep ${1:-2}; }
+boot; sleep 1; [ ! -f /tmp/mnt_args ] && grep -q '^only the hotspot' /tmp/wlaa.boot && grep -q 'running on: 6 20' /tmp/wlaa.boot && [ `grep -c '^radio' /tmp/hs_calls` -eq 1 ] && [ `grep -c '^watch' /tmp/hs_calls` -eq 1 ] && ok || { bad "boot: the chosen channel and width, nothing else"; cat /tmp/wlaa.boot /tmp/hs_calls; }
+mkdir -p /tmp/keep; mv $A/hotspot_channel $A/hotspot_width /tmp/keep/
 boot; [ ! -f /tmp/mnt_args ] && [ ! -f /tmp/wlaa.boot ] && ok || bad "boot: nothing by itself unless switched on"
+mv /tmp/keep/hotspot_* $A/
 sh $D/boot_switch.sh > /tmp/out 2>&1; grep -q 'Start by itself: ON' /tmp/out && ok || bad "start by itself on"
 boot; [ -f /tmp/mnt_args ] && grep -q '^started by itself' /tmp/wlaa.boot && [ "`cat /mnt/ota/aabt/boots`" = 0 ] && ok || { bad "boot start"; cat /tmp/wlaa.boot; }
 $B > /tmp/o1 2>&1; sleep 1; [ `wc -l < /tmp/mnt_args` -eq 1 ] && ok || bad "second btstack start in a boot starts nothing"
@@ -89,7 +108,7 @@ AABT_PROVEN=0; echo 3 > /mnt/ota/aabt/boots; sh $D/boot_switch.sh > /dev/null; s
 rm -rf /mnt/ota/aabt; : > /mnt/ota/aabt; boot; [ ! -f /tmp/mnt_args ] && grep -q 'cannot keep count' /tmp/wlaa.boot && ok || bad "no count, no start"; rm -f /mnt/ota/aabt
 boot; [ -f /mnt/ota/aabt/boots ] && ok || bad "count folder"
 fresh
-sh $D/uninstall.sh > /tmp/out 2>&1; [ $? -eq 0 ] && is /tmp/s0 && [ ! -f $P ] && ok || { bad "uninstall after use gives back the unit as it was"; cat /tmp/out; }
+sh $D/uninstall.sh > /tmp/out 2>&1; [ $? -eq 0 ] && is /tmp/s0 && [ ! -f $P ] && [ "`cat /tmp/sim_ch`" = 11 ] && grep -q 'channel back to 11' /tmp/out && ok || { bad "uninstall after use gives back the unit as it was"; cat /tmp/out; }
 echo "aabt card, switches: $PASS passed, $FAIL failed"
 [ $FAIL = 0 ]; exit
 fi
@@ -149,11 +168,12 @@ unit; rm $D/devu-wlaa.so; no "missing driver"
 unit; rm $D/wlaa_wifi; no "missing Wi-Fi helper"
 unit; rm $D/wcp_bt; no "missing CarPlay helper"
 unit; rm $D/boot.sh; no "missing boot script"
+unit; rm $D/hotspot_radio.sh; no "missing channel script"
 unit; rm $D/mib2h-wireless.msd; no "missing page section"
 unit; echo 1000 > /tmp/sim_free; no "no room"
 mv /bin/cp /bin/cp.sim
 fakecp() { { echo '#!/bin/sh'; echo 'for a; do l=$a; done'; echo "case \"\$l\" in $1) echo x > \"\$l\"; exit 1 ;; esac"; echo 'exec /bin/cp.sim "$@"'; } > /bin/cp; chmod 755 /bin/cp; }
-for c in '*/backup/btstack' '*.aabt-factory.new' '*/unit.conf.new' '*/devu-wlaa.so.new' '*/wlaa_wifi.new' '*/wlaa_hotspot.new' '*/wcp_bt.new' '*/boot.sh.new' '*/page_set.sh.new' '*/lib_app_mount.sh.new' '*/libaabt_probe.so.new' '*.aabt-new'; do
+for c in '*/backup/btstack' '*.aabt-factory.new' '*/unit.conf.new' '*/devu-wlaa.so.new' '*/wlaa_wifi.new' '*/wlaa_hotspot.new' '*/wcp_bt.new' '*/boot.sh.new' '*/page_set.sh.new' '*/hotspot_radio.sh.new' '*/lib_app_mount.sh.new' '*/libaabt_probe.so.new' '*.aabt-new'; do
     /bin/cp.sim /bin/cp.sim /bin/cp; unit; fakecp "$c"; no "copy fails: $c"; done
 echo "aabt card: $PASS passed, $FAIL failed"
 [ $FAIL = 0 ]

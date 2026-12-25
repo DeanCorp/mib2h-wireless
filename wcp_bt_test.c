@@ -137,6 +137,8 @@ int main(void)
     f = fopen(AP_CFG, "w"); fputs(" Channel=11,4\n SSID=\"Test Golf\"\n AP_MAC=02:00:00:00:00:01\n", f);
     fputs(" PSK=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n", f); fclose(f);
     f = fopen(AP_KEY, "w"); fputs("s3cret pass", f); fclose(f);
+    f = fopen(UAPUTL, "w"); fputs("#!/bin/sh\necho 'Mode    = ACS'; echo 'Channel = 6'; echo 'no secondary channel'\n", f); fclose(f);
+    assert(chmod(UAPUTL, 0755) == 0);
     f = fopen(IAP2_CFG, "w"); fputs("# x\n[accessory]\nname=VOLKSWAGEN\nmodel=TESTMODEL\nserial=FACTORY1\n[transport]\nname=Lightning\n", f); fclose(f);
     memset(&a, 0, sizeof a); a.sin_family = AF_INET; a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     assert(bind(l, (struct sockaddr *)&a, sizeof a) == 0 && listen(l, 2) == 0 && getsockname(l, (struct sockaddr *)&a, &al) == 0);
@@ -145,7 +147,7 @@ int main(void)
 
     visit(8000, 1);
     assert(got_ident == 1 && got_cert == 1 && got_sig == 1 && got_wifi == 1);
-    assert(!strcmp(wifi.ssid, "Test Golf") && !strcmp(wifi.passphrase, "s3cret pass") && wifi.channel == 11 && wifi.security == 2);
+    assert(!strcmp(wifi.ssid, "Test Golf") && !strcmp(wifi.passphrase, "s3cret pass") && wifi.channel == 6 /* the running one, not the file's */ && wifi.security == 2);
     assert(!strcmp(ident.name, "VOLKSWAGEN") && !strcmp(ident.model, "TESTMODEL") && !strcmp(ident.serial, "WL020203040506"));
     assert(ident.wifi.present && ident.wifi.carplay && ident.bt.has_mac && ident.bt.mac[0] == 2 && ident.bt.mac[5] == 6);
     assert(in_file(WLAA_DIR "/wcp.status", "STEP 1 WORKS"));

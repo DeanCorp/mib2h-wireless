@@ -45,6 +45,22 @@ switch HOTSPOT
     apply    live
     writer   "/mnt/app/eso/aabt/page_set.sh"
 
+choice HOTSPOT_CHANNEL
+    label    "Hotspot channel"
+    values   0 1 2 3 4 5 6 7 8 9 10 11
+    names    "Automatic" "1" "2" "3" "4" "5" "6" "7" "8" "9" "10" "11"
+    apply    live
+    writer   "/mnt/app/eso/aabt/page_set.sh"
+    help     "Phones drop out for a moment. It only holds while the car's own Wi-Fi has not joined a network."
+
+choice HOTSPOT_WIDTH
+    label    "Hotspot width"
+    values   40 20
+    names    "40 MHz (as the car has it)" "20 MHz (less interference)"
+    apply    live
+    writer   "/mnt/app/eso/aabt/page_set.sh"
+    help     "Phones drop out for a moment. Set again at every start of the unit."
+
 info HOTSPOT_NAME
     label    "Name"
 
