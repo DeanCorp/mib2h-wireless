@@ -19,6 +19,13 @@ if [ -f /tmp/wlaa_hotspot.log ]; then
     cp /tmp/wlaa_hotspot.log "$D/wlaa_hotspot_tmp.log" 2>/dev/null
     echo "--- hotspot:"; tail -3 /tmp/wlaa_hotspot.log
 fi
+if [ -d /ramdisk/wlcp ]; then            # CarPlay's picture; the settings are never copied
+    echo "--- CarPlay picture test: `cat /tmp/wcp.status 2>/dev/null`"
+    for n in airplayd wlcpd wlcp-bonjour airplayd-stats; do
+        if [ -f /ramdisk/wlcp/$n.log ]; then cp /ramdisk/wlcp/$n.log "$D/cp_$n.log" 2>/dev/null; fi
+        if [ -f /ramdisk/wlcp/$n.check ]; then cp /ramdisk/wlcp/$n.check "$D/cp_$n.check.log" 2>/dev/null; fi
+    done
+fi
 if [ -f /tmp/wcp.log ]; then
     cp /tmp/wcp.log "$D/wcp_tmp.log" 2>/dev/null
     echo "--- CarPlay: `cat /tmp/wcp.status 2>/dev/null`"; tail -6 /tmp/wcp.log

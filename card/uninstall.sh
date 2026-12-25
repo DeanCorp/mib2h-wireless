@@ -33,6 +33,7 @@ say "=== aabt uninstall"
 if [ -z "$BTSTACK_SIZE" ]; then say "Not a supported unit. Nothing changed."; exit 1; fi
 if [ -f /tmp/wlaa.loaded ]; then : > /tmp/wlaa.off; fi
 if [ -f /tmp/wcp.ready ]; then echo 0 > /tmp/wcp.ready; fi
+if [ -f /ramdisk/wlcp/airplayd.run ]; then : > /tmp/wcp.stop; sleep 3; rm -rf /ramdisk/wlcp; fi
 if [ -f /tmp/wlaa.wifi_helper ]; then    # it puts the car's own Wi-Fi back, then ends
     echo end > /tmp/wlaa.wifi_mode; sleep 4; rm -f /tmp/wlaa.wifi_helper
 fi

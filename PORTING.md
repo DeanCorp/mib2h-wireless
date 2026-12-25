@@ -127,10 +127,21 @@ Only for units whose own CarPlay is already active. Nothing here unlocks it.
 
 - Only one library can be loaded into `btstack`, so CarPlay's service goes into `aabt_probe.c`'s library as a second
   service with its own switch, never a second wrapper.
-- Try the factory receiver first: less code, and our cluster map for CarPlay hooks into it already.
 - More `btstack` functions will be needed; add them to `btstacks.h` and to the finder together.
 - **Step 1 is built** (services, link, identification, Apple chip, hotspot details), tested only against a made-up iPhone.
-  Step 2 is the receiver: the factory `dio_manager` started a second time for `uap0`, as emotional-lau and congobg do.
+- **Step 2, the picture: chrzanowy's own receiver** (`airplayd`, `wlcpd`, `wlcp-bonjour`, GPL-3.0). Decided 2026-12-25:
+  emotional-lau's route patches three factory programs at fixed places for Audi `P0916`, and none of its checksums match the
+  Golf's files. chrzanowy's `MU1367` profile has the very same `btstack` as the Golf, though it hasn't run in a car.
+- `card/cp/start.sh` starts the three programs and is tested in the simulator with stand-ins. **The programs aren't
+  in this repo or on the card yet.** Without them the install leaves `cp/` out and CarPlay stays at step 1.
+- No firewall change: the hotspot's rules already let phones reach TCP 7500, 7501, 49152 and UDP 49153-49162, and only
+  those are used. There is no fourth TCP port, so none for a picture in the cockpit. That the car's name search
+  (mDNS) gets through is still to be proven.
+- One or the other: Android Auto uses port 7501 too. CarPlay refuses to start while wireless Android Auto is loaded,
+  until the unit restarts. It also refuses while the cable's CarPlay runs or another wireless CarPlay is installed.
+- First test: picture only. No sound, no touch. A train needs `CP_WIDTH` and `CP_HEIGHT` in its `.conf`.
+- What must stay with the programs: "Based on LIVI by Lasse Heitgres", UxPlay's `timing.c` (LGPL-2.1), libsodium (ISC),
+  opus (BSD), FAAD2 (GPL-2 or later).
 - Projects to read, with licences: `REFERENCES.md`. Testing needs an iPhone.
 
 ## Before it can leave the test stage

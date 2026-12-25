@@ -104,6 +104,13 @@ if ! put "$CONF" unit.conf; then PUT=0; fi
 for f in devu-wlaa.so wlaa_wifi wlaa_hotspot wcp_bt wlaa_start.sh boot.sh lib_app_mount.sh wlaa_stop.sh switch.sh wifi_mode.sh page.sh page_set.sh hotspot_switch.sh hotspot_radio.sh hotspot_new.sh hotspot_old.sh libaabt_probe.so; do
     if [ $PUT -eq 1 ] && ! put "$D/$f" $f; then PUT=0; fi
 done
+# CarPlay's picture (step 2): only when its three programs are on this card.
+if [ $PUT -eq 1 ] && [ -f "$D/cp/airplayd" ] && [ -f "$D/cp/wlcpd" ] && [ -f "$D/cp/wlcp-bonjour" ]; then
+    mkdir -p "$A/cp"
+    for f in airplayd wlcpd wlcp-bonjour start.sh; do
+        if [ $PUT -eq 1 ] && ! put "$D/cp/$f" cp/$f; then PUT=0; fi
+    done
+else rm -rf "$A/cp"; fi
 if [ $PUT -eq 0 ]; then
     undo; say "Copying the test files failed. The Bluetooth program was not changed."; exit 1
 fi

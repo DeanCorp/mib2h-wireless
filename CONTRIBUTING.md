@@ -15,6 +15,8 @@ With mib-settings beside this folder (or `MSET_REPO` set), the page's index is c
 3. One file per train in `card/units/`. Any other train, or a file of another size: change nothing.
 4. The unit's shell is pdksh 5.2.14: `tools/unit_shell_lint.py` and `tools/check_scripts.py` must pass. No
    `printf cmp diff find sort cut stat tr` there. `/tmp` is memory: no folders, no renames.
+   Never `kill` a shell script that has no `trap ... TERM`: this shell passes the signal to everything that started it
+   (measured). Stop scripts with a flag file; compiled programs are fine.
 5. Never a fixed card path in a script: the slot differs.
 6. Never `uaputl sys_cfg_scan_channels`. No Wi-Fi command over a connection that runs over that Wi-Fi.
 7. Android Auto and CarPlay are equals: a setting works for both where both can do it. Every setting is on the
@@ -27,4 +29,10 @@ With mib-settings beside this folder (or `MSET_REPO` set), the page's index is c
 10. No activation of Android Auto or CarPlay, no activation codes, no software Apple identity.
 11. Code only from projects with a licence that fits GPL-3.0, credited in the file and in `REFERENCES.md`.
 
-Every new rule or guard goes in here as well.
+## Checks
+12. `sh tests/guards.sh` (rules, three script linters, their own tests) and `tools/exe_check.py` (every compiled
+    program: right processor and loader, only libraries and names the units have, no stray exports, no private path)
+    run in every build; GitHub runs the guards and the host tests on each pull request. `tools/unit_shell_lint.py`
+    and `tools/check_scripts.py` are the same file in mib-cluster-map, mib-settings and here: change all three.
+
+Every new rule or guard goes in here as well, and in the pull request template.

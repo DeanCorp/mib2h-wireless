@@ -6,6 +6,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT"
 mkdir -p build
+sh tests/guards.sh
 cc -Wall -Wextra -o build/aabt_host_test aabt_host_test.c -lpthread
 build/aabt_host_test; rm -f /tmp/aabt.log
 bash wlaa_test.sh build/wlaa_test & HOST=$!    # beside the cross build
@@ -31,6 +32,7 @@ docker run --rm --platform=linux/amd64 -v "$ROOT":/work -w /work qnx65-armv7-too
   for f in libaabt_probe devu-wlaa; do echo "$f needs:" `$P-readelf -d build/aabt/$f.so | sed -n "s/.*NEEDED.*\[\(.*\)\]/\1/p"`; done
   echo "exports:" `$P-nm -D --defined-only build/aabt/devu-wlaa.so | sed "s/.* //"`
   $P-nm -D --undefined-only build/aabt/devu-wlaa.so | sed "s/.* //" > build/aabt/devu-wlaa.undef'
+python3 -I tools/exe_check.py build/aabt/libaabt_probe.so build/aabt/devu-wlaa.so build/aabt/wlaa_wifi build/aabt/wlaa_hotspot build/aabt/wcp_bt
 wait $HOST; wait $WIFI      # the driver test is about timing: the next ones start after it
 python3 -I wlaa_hotspot_test.py & HOT=$!
 bash wcp_test.sh build/wcp_test & WCP=$!
@@ -51,11 +53,13 @@ printf 'While UNINSTALL.txt is in the aabt folder, the update from this card\r\n
 : > "$OUT/Swdlautorun.txt"
 python3 tools/check_scripts.py "$OUT/aabt"
 python3 tools/unit_shell_lint.py "$OUT/aabt"
+python3 tools/unit_tool_options.py "$OUT/aabt"
 cp iap2/LICENSE "$OUT/aabt/LICENSE-GPL3.txt"
 python3 make_metainfo.py "$OUT" "$(date +%y%m%d%H%M)"
 docker run --rm --platform linux/amd64 -v "$ROOT":/w:ro mib-unit-sim:3 sh /w/card_test.sh switches & SW=$!
+docker run --rm --init --platform linux/amd64 -v "$ROOT":/w:ro mib-unit-sim:3 sh /w/card_test.sh carplay & CPT=$!
 docker run --rm --platform linux/amd64 -v "$ROOT":/w:ro mib-unit-sim:3 sh /w/card_test.sh
-wait $SW
+wait $SW; wait $CPT
 wait $HOT; wait $WCP
 (cd "$OUT" && rm -f ../aabt-step2b.zip && zip -qr -X ../aabt-step2b.zip . -x '*.DS_Store')
 ls -l "$OUT/aabt" dist/aabt-step2b.zip

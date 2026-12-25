@@ -41,7 +41,64 @@ helper()
     { echo '#!/bin/sh'; echo '[ -f /tmp/sim_nochip ] && { echo "NO CHIP" > /tmp/wcp.status; exit 1; }'; echo 'echo run >> /tmp/wcp_runs; echo 57342 > /tmp/wcp.ready; echo "Apple chip ok" > /tmp/wcp.status'; } > $D/wcp_bt
 }
 st() { sh $D/wlaa_start.sh > /tmp/out 2>&1; }
-# two halves, each in a container of its own: "switches", and everything else
+# parts, each in a container of its own: "carplay", "switches", and everything else
+if [ "$1" = carplay ]; then
+A=/mnt/app/eso/aabt; R=/ramdisk/wlcp; K=/mnt/ota/aabt/pairing
+unit; echo 6 > /tmp/sim_ch; helper; sh $D/install.sh > /dev/null 2>&1
+[ ! -d $A/cp ] && ok || bad "a card without the programs installs no picture test"
+[ `ls $D/cp | wc -l` -eq 1 ] && ok || bad "this build carries no foreign program"
+progs()
+{
+    { echo '#!/bin/sh'; echo 'trap "exit 0" TERM'; echo 'n=`basename $0`; [ "$1" = -n ] && { [ -f /tmp/sim_bad_$n ] && exit 2; exit 0; }'
+      echo 'echo "$n" >> /tmp/cp_runs; cp $2 /tmp/seen_$n; ls -l $2 >> /tmp/cp_modes'
+      echo '[ "$n" = airplayd ] && [ ! -f /tmp/sim_deaf ] && echo state=listening > /ramdisk/wlcp/receiver-state'
+      echo 'while [ ! -f /tmp/sim_end_$n ]; do sleep 0.1; done'; } > $1/$2
+    chmod 755 $1/$2
+}
+for n in airplayd wlcpd wlcp-bonjour; do progs $D/cp $n; done
+{ echo '#!/bin/sh'; echo 'echo "1 proc/boot/procnto"; cat /tmp/sim_ps 2>/dev/null'; } > /bin/pidin
+{ echo '#!/bin/sh'; echo 'echo "$MDNS_DIRECTLINK_IFACE" >> /tmp/md_runs'; } > /tmp/mdnsd_sim; chmod 755 /bin/pidin /tmp/mdnsd_sim
+AABT_MDNSD=/tmp/mdnsd_sim; AABT_BT_WAIT=1; AABT_HOTSPOT_WAIT=0; AABT_STEP=0.2; export AABT_STEP AABT_MDNSD AABT_BT_WAIT AABT_HOTSPOT_WAIT
+sh $D/install.sh > /tmp/out 2>&1; [ $? -eq 0 ] && [ -x $A/cp/start.sh ] && [ -x $A/cp/airplayd ] && [ -x $A/cp/wlcpd ] && [ -x $A/cp/wlcp-bonjour ] && ok || { bad "picture test installed"; cat /tmp/out; }
+: > $A/aa_off; : > $A/cp_on
+new() { : > /tmp/sim_end_airplayd; : > /tmp/sim_end_wlcpd; if [ -f /tmp/cp_runs ]; then : > /tmp/sim_end_wlcp-bonjour; sleep 1; fi; rm -rf /tmp/wlaa* /tmp/wcp* /tmp/sim_end* /tmp/sim_bad* /tmp/sim_ps /tmp/sim_deaf /tmp/cp_runs /tmp/cp_modes /tmp/md_runs /tmp/seen_* $R
+    : > /tmp/aabt.started; { echo 'ap_config={'; echo ' SSID="My Car"'; echo ' Channel=0,3'; echo '}'; } > /tmp/uaputl.cfg; echo secret88 > /tmp/wlaa.key; echo "00:1A:7D:DA:71:13" > /tmp/wcp.bt; }
+# refused: nothing runs, no iPhone is taken, and it may be tried again
+refuse() { st; RC=$?; [ $RC -ne 0 ] && [ ! -f /tmp/cp_runs ] && [ ! -f /tmp/wcp.started ] && [ ! -f $R/receiver-ready ] && [ "`cat /tmp/wcp.ready 2>/dev/null || echo 0`" = 0 ] && ! ls $R/*.conf > /dev/null 2>&1 && grep -q "$1" /tmp/out && ok || { bad "refused: $1"; cat /tmp/out; }; }
+new; echo "99 mnt/app/eso/bin/apps/dio_manager" > /tmp/sim_ps; refuse 'over the cable is running'
+rm /tmp/sim_ps; st; [ $? -eq 0 ] && ok || { bad "tried again after the cable"; cat /tmp/out; }
+new; : > /tmp/wlaa.loaded; refuse 'uses the same port'
+new; mkdir -p /mnt/app/wlcp; refuse 'Another wireless CarPlay'; rmdir /mnt/app/wlcp
+new; rm /tmp/wlaa.key; refuse 'name or password is not known'
+new; rm /tmp/wcp.bt; refuse 'Bluetooth address is not known'
+new; echo "not an address" > /tmp/wcp.bt; refuse 'Bluetooth address is not known'
+for n in airplayd wlcpd wlcp-bonjour; do new; : > /tmp/sim_bad_$n; refuse "$n refuses its settings"; done
+new; sed 's/^CP_WIDTH=.*//' $A/unit.conf > /tmp/u; cp $A/unit.conf /tmp/u0; cp /tmp/u $A/unit.conf; refuse 'not prepared for this train'; cp /tmp/u0 $A/unit.conf
+# it runs
+new; st; [ $? -eq 0 ] && grep -q 'waiting for an iPhone' /tmp/out && [ -f $R/receiver-ready ] && [ "`cat /tmp/wcp.ready`" = 57342 ] && ok || { bad "receiver starts"; cat /tmp/out; }
+[ "`echo \`cat /tmp/cp_runs\``" = "airplayd wlcpd wlcp-bonjour" ] && [ "`cat /tmp/md_runs`" = uap0 ] && ok || bad "three programs and the name service"
+[ `grep -c '^-rw------- ' /tmp/cp_modes` -eq 3 ] && [ ! -f $R/wlcpd.conf ] && ok || bad "settings for root only, the password's file gone"
+for f in seen_airplayd seen_wlcp-bonjour; do grep -q '^device_id = 02:40:27:80:2B:49$' /tmp/$f && ok || { bad "device id in $f"; grep device_id /tmp/$f; }; done
+grep -q '^start_device_id = 02:40:27:80:2B:49$' /tmp/seen_wlcpd && grep -q '^wifi_ssid = "My Car"$' /tmp/seen_wlcpd && grep -q '^wifi_channel = 6$' /tmp/seen_wlcpd && ok || bad "settings of the Bluetooth part"
+grep -q secret88 /tmp/out $R/* /tmp/wcp.status 2>/dev/null && bad "password seen" || ok
+grep -q secret88 /tmp/seen_airplayd /tmp/seen_wlcp-bonjour && bad "password where it is not needed" || ok
+# only ports the car's firewall lets through
+P=`sed -n 's/^\(listen_port\|event_port\|screen_port\) = //p' /tmp/seen_airplayd`; [ "`echo $P`" = "7500 7501 49152" ] && ok || bad "TCP ports: $P"
+for v in `sed -n 's/^\(keepalive_port\|timing_port\|audio_port_base\) = //p' /tmp/seen_airplayd`; do [ $v -ge 49153 ] && [ $((v + 5)) -le 49162 ] && ok || bad "UDP port $v"; done
+grep -rq pfctl $D/cp/start.sh && bad "no firewall command" || ok
+st; [ $? -eq 0 ] && [ `wc -l < /tmp/cp_runs` -eq 3 ] && ok || bad "started once only"
+rm $R/receiver-state; sleep 1; [ ! -f $R/receiver-ready ] && ok || bad "receiver yields: no iPhone is called"
+echo state=listening > $R/receiver-state; sleep 1; [ -f $R/receiver-ready ] && ok || bad "receiver back"
+sh $D/status.sh > /tmp/out 2>&1; grep -q 'CarPlay picture test' /tmp/out && ! grep -rq secret88 $D/*.log && ok || bad "status without the password"
+sh $D/wlaa_stop.sh > /dev/null; sleep 1; [ ! -f $R/receiver-ready ] && [ "`cat /tmp/wcp.ready`" = 0 ] && ! ls $R/*.conf > /dev/null 2>&1 && grep -q 'CarPlay stopped' /tmp/wcp.status && ok || bad "stop"
+for n in airplayd wlcpd wlcp-bonjour; do kill -0 `cat $R/$n.run` 2>/dev/null && bad "$n still runs after stop" || ok; done
+for n in airplayd wlcpd wlcp-bonjour; do new; st; : > /tmp/sim_end_$n; w=0; while ! grep -q ended /tmp/wcp.status && [ $w -lt 25 ]; do sleep 0.2; w=$((w+1)); done; grep -q "$n ended" /tmp/wcp.status && [ ! -f $R/receiver-ready ] && [ "`cat /tmp/wcp.ready`" = 0 ] && ok || { bad "$n ends: all stop"; cat /tmp/wcp.status /tmp/wcp.ready; ls $R; }; done
+new; : > /tmp/sim_deaf; st; [ $? -ne 0 ] && grep -q 'does not listen' /tmp/out && ok || bad "a receiver that never listens"
+new; st; sh $D/uninstall.sh > /tmp/out 2>&1; [ $? -eq 0 ] && [ ! -d $A ] && [ ! -d $K ] && [ ! -d $R ] && ok || { bad "uninstall removes the picture test and the pairing"; cat /tmp/out; }
+for n in airplayd wlcpd wlcp-bonjour; do : > /tmp/sim_end_$n; done; : > /tmp/wcp.stop; sleep 1      # nothing is left running
+echo "aabt card, CarPlay picture: $PASS passed, $FAIL failed"
+[ $FAIL = 0 ]; exit
+fi
 if [ "$1" = switches ]; then
 A=/mnt/app/eso/aabt; unit; echo 11 > /tmp/sim_ch; helper; sh $D/install.sh > /dev/null 2>&1
 # the shared settings page: our section, through its own setter
