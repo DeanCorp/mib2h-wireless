@@ -7,6 +7,7 @@
 # Logs: /tmp/wlaa.log, /tmp/wcp.log, /tmp/wlaa_hotspot.log.
 PATH=$PATH:/proc/boot:/bin:/usr/bin:/usr/sbin:/sbin:/mnt/app/armle/bin:/mnt/app/armle/usr/bin
 export PATH
+exec 3>&- 4>&- 5>&- 6>&- 7>&- 8>&- 9>&-      # nothing of the page's stays open
 A=/mnt/app/eso/aabt
 SO=/tmp/devu-wlaa.so
 if [ ! -f $A/unit.conf ] || [ ! -f $A/devu-wlaa.so ]; then echo "Not installed: use Install first, then restart."; exit 1; fi
@@ -94,4 +95,6 @@ if [ -f $A/cp_on ]; then
 fi
 wifi_helper
 echo "The car's own Wi-Fi: `cat /tmp/wlaa.wifi_mode 2>/dev/null`"
+if [ -f $A/page.sh ]; then sh $A/page.sh; fi
+if [ $RC -eq 0 ]; then echo "Running: phone unplugged and unlocked, Bluetooth and Wi-Fi on."; else echo "Not everything started: see Status in the green menu."; fi
 exit $RC

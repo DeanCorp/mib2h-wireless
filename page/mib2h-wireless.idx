@@ -1,0 +1,18 @@
+app mib2h-wireless
+store kv /tmp/wlaa.page
+A start /mnt/app/eso/aabt/wlaa_start.sh
+A stop /mnt/app/eso/aabt/wlaa_stop.sh
+C ANDROID_AUTO reboot 1 0
+W ANDROID_AUTO /mnt/app/eso/aabt/page_set.sh
+C CARPLAY reboot 1 0
+W CARPLAY /mnt/app/eso/aabt/page_set.sh
+C START_BY_ITSELF reboot 1 0
+W START_BY_ITSELF /mnt/app/eso/aabt/page_set.sh
+C HOTSPOT live 1 0
+W HOTSPOT /mnt/app/eso/aabt/page_set.sh
+I HOTSPOT_NAME
+I HOTSPOT_PASSWORD
+A hotspot_new /mnt/app/eso/aabt/hotspot_new.sh
+A hotspot_old /mnt/app/eso/aabt/hotspot_old.sh
+C CAR_WIFI live normal paused off
+W CAR_WIFI /mnt/app/eso/aabt/page_set.sh

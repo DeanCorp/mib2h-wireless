@@ -12,6 +12,7 @@ if ! mount -uw "$APP_MOUNT" 2>/dev/null; then echo "Could not change it."; exit 
 APP_WRITABLE=1
 if ! echo $M > $A/wifi_mode; then echo "Could not change it."; exit 1; fi
 sync
+if [ -f $A/page.sh ]; then sh $A/page.sh; fi
 if [ -f /tmp/wlaa.wifi_helper ]; then
     echo $M > /tmp/wlaa.wifi_mode; echo "The car's own Wi-Fi: $M, from now on."
 else

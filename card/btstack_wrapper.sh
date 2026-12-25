@@ -21,6 +21,10 @@ fi
 if [ -f /mnt/app/eso/aabt/autostart ] && [ -f /mnt/app/eso/aabt/boot.sh ]; then
     ( sh /mnt/app/eso/aabt/boot.sh < /dev/null > /dev/null 2>&1 & )
 fi
+# What the settings page shows of us is in memory: written anew at every start.
+if [ -f /mnt/app/eso/aabt/page.sh ]; then
+    ( sh /mnt/app/eso/aabt/page.sh < /dev/null > /dev/null 2>&1 & )
+fi
 AABT_ON=1
 export AABT_ON
 if [ -n "$LD_PRELOAD" ]; then LD_PRELOAD="$L:$LD_PRELOAD"; else LD_PRELOAD="$L"; fi

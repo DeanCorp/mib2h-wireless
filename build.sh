@@ -35,6 +35,13 @@ OUT=dist/aabt-step2b; rm -rf "$OUT"; mkdir -p "$OUT/aabt"
 mkdir -p "$OUT/aabt/GEM"
 cp -R experiments/wireless_direct/card/. "$OUT/aabt/"; mv "$OUT/aabt/aabt.esd" "$OUT/aabt/GEM/aabt.esd"
 cp "$OUT/aabt/GEM/aabt.esd" scripts/lib_app_mount.sh build/aabt/libaabt_probe.so build/aabt/devu-wlaa.so build/aabt/wlaa_wifi build/aabt/wlaa_hotspot build/aabt/wcp_bt "$OUT/aabt/"
+cp experiments/wireless_direct/page/mib2h-wireless.* "$OUT/aabt/"
+# the page's index is made by mib-settings' own tool: the one in page/ must be what it makes now
+MSET=${MSET_REPO:-/Volumes/Data/projects/mib-settings}
+if [ -f "$MSET/tools/msd.py" ]; then
+    python3 -I "$MSET/tools/msd.py" experiments/wireless_direct/page/mib2h-wireless.msd build/aabt/page
+    cmp build/aabt/page/mib2h-wireless.idx experiments/wireless_direct/page/mib2h-wireless.idx
+fi
 cp experiments/wireless_direct/README.md "$OUT/aabt/README.md"
 M="$OUT/aabt/to uninstall, move this file up one folder"; mkdir -p "$M"
 printf 'While UNINSTALL.txt is in the aabt folder, the update from this card\r\nREMOVES the Bluetooth test. Move it back here afterwards.\r\n' > "$M/UNINSTALL.txt"

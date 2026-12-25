@@ -32,6 +32,18 @@ script
     label   "CarPlay (step 1): on / off"
 
 script
+    value   sys 1 0x0100 "/fs/sda0/aabt/hotspot_switch.sh"
+    label   "Hotspot: on / off"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/aabt/hotspot_new.sh"
+    label   "Hotspot: new name and password"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/aabt/hotspot_old.sh"
+    label   "Hotspot: old name and password back"
+
+script
     value   sys 1 0x0100 "/fs/sda0/aabt/wifi_paused.sh"
     label   "Car's Wi-Fi: paused while a phone is on"
 

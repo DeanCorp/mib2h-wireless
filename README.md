@@ -59,6 +59,16 @@ used only when the key made from it is the key the running hotspot really has.
 It is kept in memory, passed to the phone over Bluetooth, and never logged.
 Change the name or password in the car's menu and it is found again within seconds.
 
+**Never set up?** Then the unit has made one itself, with a random 12-character password.
+START switches it on and finds that one too.
+
+**A new name and password from our menu:** "Hotspot: new name and password" makes one up
+(`MIB-` and four characters, password of 12), writes it into the unit's own hotspot setting
+and uses it from the next restart. So the unit's Wi-Fi menu shows the same one. The old
+name and password are kept on the unit first; "old name and password back" returns them.
+It changes nothing unless the stored hotspot is the running one. To type a name of your
+own, use the unit's Wi-Fi menu: we follow it. Uninstalling leaves the hotspot as it is then.
+
 There is no second hotspot of our own: the unit starts its Wi-Fi driver with room
 for exactly one (`max_uap_bss=1` in its boot script).
 
@@ -71,6 +81,10 @@ for exactly one (`max_uap_bss=1` in its boot script).
 | Start by itself: on / off | off | START after every restart, about half a minute after Bluetooth is up |
 
 Each row turns its switch over and says the new state. Restart afterwards.
+
+The same switches, the hotspot with its name and password, and Start and Stop are in the
+**shared settings page** too, as a section "Wireless", when the page is on the unit before
+you use Install here. The password is shown there, as in the unit's own menu.
 
 **Start by itself** has a guard: when the unit did not run for 90 seconds after
 three such starts in a row, it starts nothing any more until you switch the row

@@ -57,7 +57,7 @@ fi
 sync
 rm -f "$FAC"
 rm -rf /mnt/app/eso/aabt /mnt/ota/aabt
-rm -f /mnt/app/eso/hmi/engdefs/aabt.esd
+rm -f /mnt/app/eso/hmi/engdefs/aabt.esd /mnt/app/eso/hmi/lsd/mibsettings/apps/mib2h-wireless.* /tmp/wlaa.page
 sync
 say "Test removed. Restart the unit. The backup stays on the card: $D/backup/btstack"
 exit 0

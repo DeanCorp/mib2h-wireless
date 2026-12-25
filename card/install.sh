@@ -20,7 +20,7 @@ finish() { app_mount_finish; }
 undo()
 {
     rm -f "$B.aabt-new"
-    if [ "$NEW_FAC" -eq 1 ]; then rm -f "$FAC"; rm -rf "$A"; fi
+    if [ "$NEW_FAC" -eq 1 ]; then rm -f "$FAC"; rm -rf "$A"; rm -f /mnt/app/eso/hmi/lsd/mibsettings/apps/mib2h-wireless.*; fi
     sync
 }
 trap finish EXIT
@@ -41,7 +41,8 @@ done
 if [ -z "$CONF" ]; then say "Not supported yet: $TRAIN. Nothing changed."; exit 1; fi
 say "Unit: $TRAIN"
 . "$CONF"
-for f in libaabt_probe.so devu-wlaa.so wlaa_wifi wlaa_hotspot wcp_bt wlaa_start.sh boot.sh btstack_wrapper.sh aabt.esd lib_app_mount.sh; do
+for f in libaabt_probe.so devu-wlaa.so wlaa_wifi wlaa_hotspot wcp_bt wlaa_start.sh boot.sh btstack_wrapper.sh aabt.esd lib_app_mount.sh \
+    wlaa_stop.sh switch.sh wifi_mode.sh page.sh page_set.sh hotspot_switch.sh hotspot_new.sh hotspot_old.sh mib2h-wireless.msd mib2h-wireless.idx; do
     if [ ! -f "$D/$f" ]; then say "Missing $D/$f. Nothing changed."; exit 1; fi
 done
 
@@ -100,7 +101,7 @@ put()    # <file on the card> <name on the unit>
 }
 PUT=1
 if ! put "$CONF" unit.conf; then PUT=0; fi
-for f in devu-wlaa.so wlaa_wifi wlaa_hotspot wcp_bt wlaa_start.sh boot.sh libaabt_probe.so; do
+for f in devu-wlaa.so wlaa_wifi wlaa_hotspot wcp_bt wlaa_start.sh boot.sh lib_app_mount.sh wlaa_stop.sh switch.sh wifi_mode.sh page.sh page_set.sh hotspot_switch.sh hotspot_new.sh hotspot_old.sh libaabt_probe.so; do
     if [ $PUT -eq 1 ] && ! put "$D/$f" $f; then PUT=0; fi
 done
 if [ $PUT -eq 0 ]; then
@@ -110,11 +111,24 @@ rm -f "$A/off"
 # 3. Green-menu screen, pointing at this card.
 mkdir -p /mnt/app/eso/hmi/engdefs
 sed "s|\"/[^\"]*/aabt/|\"$D/|" "$D/aabt.esd" > "$E.new" && mv "$E.new" "$E" || say "Green-menu screen not added."
+# The shared settings page (mib-settings), when it is on this unit: a section of our own.
+PAGE=/mnt/app/eso/hmi/lsd/mibsettings/apps
+if [ -d $PAGE ]; then
+    OKP=1
+    for f in mib2h-wireless.idx mib2h-wireless.msd; do
+        if ! cp "$D/$f" $PAGE/$f.new 2>/dev/null || ! mv $PAGE/$f.new $PAGE/$f; then rm -f $PAGE/$f.new; OKP=0; fi
+    done
+    if [ $OKP -eq 1 ]; then say "Settings page: section Wireless added."
+    else rm -f $PAGE/mib2h-wireless.*; say "Settings page: section not added."; fi
+else
+    say "Settings page not on this unit: use the green menu, or install the page, then this again."
+fi
 # 4. The wrapper last: written beside, checked, then put in place.
 cp "$D/btstack_wrapper.sh" "$B.aabt-new" && chmod 755 "$B.aabt-new" &&
     grep -q "aabt" "$B.aabt-new" && mv "$B.aabt-new" "$B" || {
     undo; say "Wrapper not installed: the factory btstack stays in place."; exit 1; }
 sync
+sh "$A/page.sh"
 say "Installed. Restart the unit (hold the volume knob) before using Start in the menu."
 say "Green menu > AABluetoothTest: start, stop, status, off/on, uninstall."
 exit 0

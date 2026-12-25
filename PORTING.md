@@ -13,6 +13,7 @@ steps 2a and 2b work on the Golf (`MHI2_ER_VWG13_P4521`), the only car tested.
 | Install, start, stop, status, uninstall | `card/*.sh` | no; they read the unit's `.conf` |
 | The car's own Wi-Fi paused or off | `wlaa_wifi.c` | no; its network name is `STA_IF` in the `.conf` |
 | Hotspot switched on, password found and checked | `wlaa_hotspot.c` | no; the unit's own settings, see below |
+| Section in the shared settings page | `page/mib2h-wireless.msd`, `card/page.sh`, `card/page_set.sh` | no; values in memory only |
 | CarPlay's Bluetooth services, and the way to the helper | `wcp_bridge.h` (in the same library) | no; needs `bdaddr` in `btstacks.h` |
 | CarPlay's talk with the iPhone, with the Apple chip | `wcp_bt.c`, `iap2/` | chip at `/dev/i2c8`, address 0x11 on P4521 |
 | Start by itself, with its guard | `card/boot.sh` | no |
@@ -83,6 +84,13 @@ see a cable, so nothing in them should need changing for any train.
 - Second source: the stored hotspot itself, `pc b:1062713629:2` (as emotional-lau reads it from the database).
 - Every candidate is checked against the running key (PBKDF2), so another train with other entries gives "not found",
   never a wrong password.
+- **A new name and password** (`wlaa_hotspot new`): the stored hotspot, entry 2 of `1062713629` (0x3F57B91D), is a JSON text;
+  its `WLANAP` has `SSID`, `KeyNumber` and `Key0`-`Key3`. `pc b:1062713629:2 <hex>` writes the whole block. We change those two
+  values only, after checking them against the running hotspot, and read the block back. `connectionmanager` reads it at
+  its start, so a restart is needed. Not car-tested: does it write its old one over ours at switch-off?
+  At once, without a restart, would be `DSIWLAN.setProfile` from Java, as the VW menu does.
+- **Nothing stored:** `connectionmanager` makes a hotspot itself: WPA2, name visible, channel 11, 12 random characters.
+- Never write entry **38** ("Set simple password"): it sets one password that is the same in every car.
 - One hotspot only: `/etc/boot/startup.sh` loads the Wi-Fi driver with `drv_mode=3,max_uap_bss=1`.
 
 ## CarPlay
