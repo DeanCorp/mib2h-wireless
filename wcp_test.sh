@@ -1,7 +1,7 @@
 #!/bin/bash
 # Host tests of the CarPlay step: plain, and with the address checker, side by side.
 cd "$(dirname "$0")" || exit 1
-O=${1:-../../build/wcp_test}; mkdir -p "$O"
+O=${1:-build/wcp_test}; mkdir -p "$O"
 one() {
     local f="" D="/tmp/wcp_test_$1"; [ "$1" = plain ] || f="-fsanitize=$1"
     for s in iap2/iap2_link iap2/iap2_msg iap2/iap2_auth iap2/iap2_ident; do

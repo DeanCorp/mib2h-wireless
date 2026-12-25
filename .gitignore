@@ -1,0 +1,10 @@
+build/
+dist/
+__pycache__/
+.DS_Store
+*.log
+*.o
+# never in this repository: unit files, firmware, logs
+unit_dump/
+firmware/
+logs/

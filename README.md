@@ -1,4 +1,19 @@
-# Wireless Android Auto, step 2b (TEST ONLY)
+# mib2h-wireless: wireless Android Auto and CarPlay for MIB2 High (TEST ONLY)
+
+**For MIB2 High / MIB2.5 High only (Harman).** The firmware name must start with `MHI2_`. Not for
+MIB1, MIB2 Standard, MIB3 or `MHI2Q_`. It activates nothing: Android Auto or CarPlay must already
+work with a cable.
+
+Split from [mib-cluster-map](https://github.com/MacsInSpace/mib-cluster-map) on 2026-12-25. Works beside it or
+without it; the settings come up as a section in the shared page of
+[mib-settings](https://github.com/MacsInSpace/mib-settings). GPL-3.0. Rules: [CONTRIBUTING.md](CONTRIBUTING.md).
+
+| | State |
+|---|---|
+| Wireless Android Auto | works in one car, the Golf `MHI2_ER_VWG13_P4521` |
+| Wireless CarPlay | step 1 only (the Bluetooth talk), no picture yet |
+| Hotspot channel and width, start by itself | built, not car-tested |
+
 
 **Only for the owner's Golf (`MHI2_ER_VWG13_P4521`).** Never in a release. The
 install refuses any train without a file in `units/`.

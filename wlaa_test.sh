@@ -1,7 +1,7 @@
 #!/bin/bash
 # Host tests of the wireless USB driver: plain, address checker, thread checker, side by side.
 cd "$(dirname "$0")" || exit 1
-O=${1:-../../build/wlaa_test}; mkdir -p "$O"
+O=${1:-build/wlaa_test}; mkdir -p "$O"
 one() {
     local f=""; [ "$1" = plain ] || f="-fsanitize=$1"
     cc -g -O1 -Wall -Wextra -Werror $f -DWLAA_DIR="\"/tmp/wlaa_test_$1\"" -DTEST_PORT="\"$2\"" -o "$O/t_$1" wlaa_host_test.c -lpthread &&

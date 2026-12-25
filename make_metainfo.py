@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Write the software-update metadata for the SD card.
 
-    python3 experiments/wireless_direct/make_metainfo.py <card dir> <version label>
+    python3 make_metainfo.py <card dir> <version label>
 
 Writes <card>/metainfo2.txt and <card>/aabt/final/hashes.txt.
 
@@ -24,7 +24,7 @@ def sha1(path):
 def main():
     card, version = sys.argv[1], sys.argv[2]
     here = os.path.dirname(os.path.abspath(__file__))
-    header = open(os.path.join(here, "..", "..", "thirdparty", "mib2-toolbox", "metainfo2_signed_header.bin"), "rb").read()
+    header = open(os.path.join(here, "thirdparty", "mib2-toolbox", "metainfo2_signed_header.bin"), "rb").read()
     final_dir = os.path.join(card, PKG, "final")
     script = os.path.join(final_dir, "finalScript.sh")
     esd = os.path.join(card, PKG, "GEM", ESD)

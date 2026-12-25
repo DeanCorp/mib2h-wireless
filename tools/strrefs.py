@@ -1,6 +1,6 @@
 """strrefs.py <elf> <substring>... : where code loads each string, its function, and the calls in it (ARM mode)."""
 import sys, struct, collections
-sys.path.insert(0, "/Volumes/Data/projects/mibtoolbox/release/repo/tools")
+sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))   # armre.py
 from armre import Elf
 from capstone import Cs, CS_ARCH_ARM, CS_MODE_ARM
 e = Elf(sys.argv[1]); d = e.d

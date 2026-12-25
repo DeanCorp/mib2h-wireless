@@ -1,6 +1,6 @@
 """funcstr.py <elf> <addr>... : GOT-relative strings loaded within +/-0x600 of each address (btstack P4521, GOT 0x2c1268)."""
 import sys, struct
-sys.path.insert(0, "/Volumes/Data/projects/mibtoolbox/release/repo/tools")
+sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))   # armre.py
 from armre import Elf
 e = Elf(sys.argv[1]); d = e.d; GOT = 0x2c1268
 def s_at(va):

@@ -1,6 +1,6 @@
 /* Host test for aabt_probe.c: the frame bytes, the SDP attributes and the
  * RFCOMM callback sequence, with fake stack functions.
- *   cc -DAABT_HOST_TEST -o /tmp/t experiments/wireless_direct/aabt_host_test.c -lpthread && /tmp/t
+ *   cc -DAABT_HOST_TEST -o /tmp/t aabt_host_test.c -lpthread && /tmp/t
  * On a 64-bit host the packet's data pointer (+8) and length (+0xc) overlap,
  * so the fake send reads the bytes from tx; on the unit's 32-bit ARM they do not. */
 #define AABT_HOST_TEST 1

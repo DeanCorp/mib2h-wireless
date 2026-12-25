@@ -1,0 +1,30 @@
+# Rules
+
+## Build and test
+`bash build.sh` makes `dist/aabt-step2b.zip` and runs every test (host, address and thread checkers, card tests in
+the unit simulator). It needs Docker with two images:
+- `mib-unit-sim:3`: built from `tests/unit_sim` when missing.
+- `qnx65-armv7-toolchain:8.5`: a QNX 6.5 cross compiler. Not in this repository; it is loaded from
+  `$MIB_IMAGE_CACHE` (default `../docker-images`).
+
+With mib-settings beside this folder (or `MSET_REPO` set), the page's index is checked too.
+
+## On the unit
+1. Check first, back up, then change. A failed install leaves the unit as it was; uninstalling gives everything back.
+2. Off by default. Nothing starts by itself unless the owner switched it on, and a start that doesn't last stops the next ones.
+3. One file per train in `card/units/`. Any other train, or a file of another size: change nothing.
+4. The unit's shell is pdksh 5.2.14: `tools/unit_shell_lint.py` and `tools/check_scripts.py` must pass. No
+   `printf cmp diff find sort cut stat tr` there. `/tmp` is memory: no folders, no renames.
+5. Never a fixed card path in a script: the slot differs.
+6. Never `uaputl sys_cfg_scan_channels`. No Wi-Fi command over a connection that runs over that Wi-Fi.
+7. Android Auto and CarPlay are equals: a setting works for both where both can do it. Every setting is on the
+   settings page and in the green menu, with the docs in the same change.
+
+## Privacy and what stays out
+8. The hotspot's name and password are never logged, and shown only on the unit's own screen. No VIN, phone name,
+   MAC or serial number in the repository, issues or logs.
+9. No firmware files, unit programs or logs from cars. Addresses and sizes as facts are fine.
+10. No activation of Android Auto or CarPlay, no activation codes, no software Apple identity.
+11. Code only from projects with a licence that fits GPL-3.0, credited in the file and in `REFERENCES.md`.
+
+Every new rule or guard goes in here as well.

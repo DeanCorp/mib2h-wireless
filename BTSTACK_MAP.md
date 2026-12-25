@@ -4,7 +4,7 @@ File: unit_dump/eso_bin/apps/btstack, 1846503 bytes, sha256 dd80ce8f6d95589cc4db
 Non-PIE ARM ELF (base 0x100000), ARM mode, stripped. Strings are reached
 GOT-relative (GOT 0x2c1268: ldr rX,=off; add rX,rGOT,rX). Stack: Blue SDK
 (iAnywhere), path strings ".../connectivity/btstack/bluesdk/rfcomm/rfcomm.c".
-Tools: release/wireless_direct/tools/strrefs.py, funcstr.py (+ repo tools/armre.py,
+Tools: tools/strrefs.py, funcstr.py (+ tools/armre.py,
 research/firmwares/tools_local/callers.py). Nothing here is car-tested.
 
 ## Functions (Blue SDK names are our reading, from the call sites)
