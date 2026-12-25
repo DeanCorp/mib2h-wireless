@@ -32,6 +32,7 @@ trap finish EXIT
 say "=== aabt uninstall"
 if [ -z "$BTSTACK_SIZE" ]; then say "Not a supported unit. Nothing changed."; exit 1; fi
 if [ -f /tmp/wlaa.loaded ]; then : > /tmp/wlaa.off; fi
+if [ -f /tmp/wcp.ready ]; then echo 0 > /tmp/wcp.ready; fi
 if [ -f /tmp/wlaa.wifi_helper ]; then    # it puts the car's own Wi-Fi back, then ends
     echo end > /tmp/wlaa.wifi_mode; sleep 4; rm -f /tmp/wlaa.wifi_helper
 fi
@@ -55,7 +56,7 @@ if [ -n "$SRC" ]; then
 fi
 sync
 rm -f "$FAC"
-rm -rf /mnt/app/eso/aabt
+rm -rf /mnt/app/eso/aabt /mnt/ota/aabt
 rm -f /mnt/app/eso/hmi/engdefs/aabt.esd
 sync
 say "Test removed. Restart the unit. The backup stays on the card: $D/backup/btstack"

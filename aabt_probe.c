@@ -11,8 +11,8 @@
  * connection. Until the USB half runs, Bluetooth is exactly as it was.
  *
  * No Wi-Fi command is run and no firewall rule changed. The hotspot's details
- * are read from /tmp/uaputl.cfg, which the unit writes itself, and the port is
- * one the unit's firewall already lets phones on its hotspot reach.
+ * are read from /tmp/uaputl.cfg, which the unit writes itself, the password as
+ * found and checked by wlaa_hotspot.c (wlaa_ap.h), and the port is one the unit's firewall already lets phones on its hotspot reach.
  *
  * Message layout checked against korhojoa/mib2-shared-crates btsvc-core
  * (MIT OR Apache-2.0) and gal-extender (GPL-3.0-only).
@@ -30,12 +30,14 @@
 #include <stdint.h>
 #include <unistd.h>
 #include <fcntl.h>
+#include <errno.h>
 #include <time.h>
 #include <dirent.h>
 #include <pthread.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/socket.h>
+#include <sys/select.h>
 #include <sys/ioctl.h>
 #include <net/if.h>
 #ifndef AABT_HOST_TEST
@@ -52,15 +54,7 @@
 #define ACTIVE  WLAA_DIR "/wlaa.active"     /* the USB half: when Android Auto last had data */
 #define SESSION WLAA_DIR "/wlaa.session"    /* us: seconds since start of the last hand-over */
 #define STATUS  WLAA_DIR "/aabt.status"     /* one line for the green menu */
-#ifndef AP_CFG
-#define AP_CFG "/tmp/uaputl.cfg"
-#endif
-/* The hotspot's password as the owner typed it, one line. The unit's own file
- * only has the 64-digit key made from it, which a phone does not take (Golf,
- * 2026-12-24: WifiConnectStatus -11 within 0.1 s). Put there by set_key.sh. */
-#ifndef AP_PASSWORD
-#define AP_PASSWORD "/mnt/app/eso/aabt/hotspot_password"
-#endif
+#include "wlaa_ap.h"
 
 /* ---- the btstack functions (Blue SDK) ---------------------------------- */
 typedef int (*sdp_add_t)(void *rec);
@@ -177,51 +171,8 @@ static char hotspot_ip[32];
 static int tcp_port;                     /* 0: the USB half does not listen */
 static struct timespec told_at;          /* when the phone got the details */
 
-/* The hotspot's details, as the unit gave them to its Wi-Fi driver. */
-static struct { char ssid[33], key[65], mac[18]; } ap;
-
-static void cfg_value(const char *line, const char *name, char *out, size_t cap)
-{
-    size_t n = strlen(name), len;
-    const char *v;
-    while (*line == ' ' || *line == '\t') line++;
-    if (strncmp(line, name, n) != 0 || line[n] != '=') return;
-    v = line + n + 1;
-    len = strcspn(v, "\r\n");
-    if (len >= 2 && v[0] == '"' && v[len - 1] == '"') { v++; len -= 2; }
-    if (len == 0 || len >= cap) return;
-    memcpy(out, v, len);
-    out[len] = 0;
-}
-
-static int read_ap(const char *path)
-{
-    char line[256];
-    FILE *f = fopen(path, "r");
-    memset(&ap, 0, sizeof ap);
-    if (f) {
-        while (fgets(line, sizeof line, f)) {
-            cfg_value(line, "SSID", ap.ssid, sizeof ap.ssid);
-            cfg_value(line, "PSK", ap.key, sizeof ap.key);
-            cfg_value(line, "AP_MAC", ap.mac, sizeof ap.mac);
-        }
-        fclose(f);
-        memset(line, 0, sizeof line);
-    }
-    if (strlen(ap.key) == 64) {
-        memset(ap.key, 0, sizeof ap.key);
-        f = fopen(AP_PASSWORD, "r");
-        if (f) {
-            if (fgets(line, sizeof line, f)) {
-                line[strcspn(line, "\r\n")] = 0;
-                if (strlen(line) <= 63) strcpy(ap.key, line);
-            }
-            fclose(f);
-            memset(line, 0, sizeof line);
-        }
-    }
-    return ap.ssid[0] && strlen(ap.key) >= 8 && strlen(ap.mac) == 17;
-}
+static struct wlaa_ap ap;                /* the hotspot's details */
+static int read_ap(const char *path) { return ap_read(path, &ap); }
 
 static void put_file(const char *path, const char *text)
 {
@@ -397,7 +348,7 @@ static void rf_callback(void *chan, uint8_t *p)
         if (rc != 0) lg("credit status %d", rc);
         if (id == 2) {
             uint8_t f[256];
-            if (!read_ap(AP_CFG)) { lg("hotspot details missing: nothing sent. Is the hotspot on, and its password entered?"); break; }
+            if (!read_ap(AP_CFG)) { lg("hotspot details missing: nothing sent. Is the hotspot on? See wlaa_hotspot.log"); break; }
             n = build_info_response(f);
             send_frame(chan, f, n, "WifiInfoResponse (hotspot details, not logged)");
             memset(f, 0, sizeof f);
@@ -417,7 +368,7 @@ static void rf_callback(void *chan, uint8_t *p)
                 put_file(STATUS, HOTSPOT_OFF);
             } else {
                 lg("RESULT: the phone refused the hotspot's details at once. Is the password right?");
-                put_file(STATUS, "THE PHONE REFUSED THE HOTSPOT DETAILS: enter the password again\n");
+                put_file(STATUS, "THE PHONE REFUSED THE HOTSPOT DETAILS: see the log\n");
             }
         }
         break;
@@ -430,6 +381,8 @@ static void rf_callback(void *chan, uint8_t *p)
         lg("event %d", ev);
     }
 }
+
+#include "wcp_bridge.h"
 
 static void *setup_thread(void *arg)
 {
@@ -445,8 +398,8 @@ static void *setup_thread(void *arg)
     while (!read_ready()) sleep(2);
     lg("the USB half listens on %s port %d", hotspot_ip, tcp_port);
     if (!read_ap(AP_CFG)) {
-        lg("hotspot details missing (the password has to be entered once: set_key.sh)");
-        put_file(STATUS, "HOTSPOT PASSWORD MISSING: enter it once (README)\n");
+        lg("hotspot details not there yet");
+        put_file(STATUS, "HOTSPOT PASSWORD NOT FOUND YET: is the hotspot on?\n");
     }
     lg("hotspot name %d, key %d characters, %s", (int)strlen(ap.ssid), (int)strlen(ap.key),
        hotspot_on() == 1 ? "somebody is on it" : "nobody on it yet");
@@ -474,7 +427,8 @@ static void *setup_thread(void *arg)
     if (rc != 0) { lg("giving up: SDP record not added"); return NULL; }
     if (!card_log[0]) find_card();
     lg("SDP record added: the phone can now find Android Auto Wireless on this car");
-    put_file(STATUS, read_ap(AP_CFG) ? "ready for the phone\n" : "HOTSPOT PASSWORD MISSING: enter it once (README)\n");
+    for (i = 0; i < 20 && !read_ap(AP_CFG); i++) sleep(2);   /* wlaa_hotspot.c may still be looking */
+    put_file(STATUS, read_ap(AP_CFG) ? "ready for the phone\n" : "HOTSPOT PASSWORD NOT FOUND YET: is the hotspot on?\n");
     return NULL;
 }
 
@@ -504,6 +458,7 @@ __attribute__((constructor)) static void aabt_init(void)
     pthread_attr_init(&a);
     pthread_attr_setdetachstate(&a, PTHREAD_CREATE_DETACHED);
     if (pthread_create(&t, &a, setup_thread, NULL) != 0) lg("thread not started");
+    if (pthread_create(&t, &a, cp_thread, NULL) != 0) lg("CarPlay thread not started");
     pthread_attr_destroy(&a);
 }
 #endif

@@ -1,14 +1,16 @@
 #!/bin/sh
 # Card test in the unit simulator image, run by build.sh. btstack is a stand-in script padded to
 # the factory size that prints how it was started, so the wrapper is really run too.
+# It deletes and replaces system files: only ever inside the simulator container.
+if [ ! -f /.dockerenv ] || [ ! -d /simtools ] || [ ! -d /w/dist/aabt-step2b ]; then echo "only in the simulator container"; exit 2; fi
 T=/simtools; PASS=0; FAIL=0
 ok() { PASS=$((PASS+1)); }
 bad() { FAIL=$((FAIL+1)); echo "FAIL: $*"; }
 B=/mnt/app/eso/bin/apps/btstack; E=/mnt/app/eso/hmi/engdefs/aabt.esd
-snap() { find /mnt/app -type f | $T/sort | while read f; do $T/md5sum "$f"; done; }
+mkdir -p /mnt/ota; snap() { find /mnt/app /mnt/ota -type f | $T/sort | while read f; do $T/md5sum "$f"; done; }
 unit()
 {
-    rm -rf /mnt/app/eso /fs /net/rcc/dev/shmem /tmp/aabt* /tmp/wlaa* /tmp/devu-wlaa.so /tmp/mnt_args /tmp/sim_free
+    rm -rf /mnt/app/eso /mnt/ota/aabt /dev/ooc /tmp/wcp* /tmp/uaputl.cfg /tmp/hs_calls /fs /net/rcc/dev/shmem /tmp/aabt* /tmp/wlaa* /tmp/devu-wlaa.so /tmp/mnt_args /tmp/sim_free
     mkdir -p /mnt/app/eso/bin/apps /mnt/app/eso/hmi/engdefs /net/rcc/dev/shmem ${1:-/fs/sda0}
     CARD=${1:-/fs/sda0}; D=$CARD/aabt
     cp -R /w/dist/aabt-step2b/. $CARD/
@@ -32,7 +34,49 @@ chmod 755 /bin/mount
 rm -f /bin/df; { echo '#!/bin/sh'; echo 'echo "/dev/mnand0t177 1404880 912191 `cat /tmp/sim_free 2>/dev/null || echo 492689` 65% /mnt/app/"'; } > /bin/df; chmod 755 /bin/df
 
 # the Wi-Fi helper is an ARM program: a stand-in takes its place
-helper() { { echo '#!/bin/sh'; echo 'echo "$*" >> /tmp/wlaa_helper'; } > $D/wlaa_wifi; }
+helper()
+{
+    { echo '#!/bin/sh'; echo 'echo "$*" >> /tmp/wlaa_helper'; } > $D/wlaa_wifi
+    { echo '#!/bin/sh'; echo 'echo "$*" >> /tmp/hs_calls; [ "$1" = on ] && echo "Hotspot: on."; exit 0'; } > $D/wlaa_hotspot
+    { echo '#!/bin/sh'; echo '[ -f /tmp/sim_nochip ] && { echo "NO CHIP" > /tmp/wcp.status; exit 1; }'; echo 'echo run >> /tmp/wcp_runs; echo 57342 > /tmp/wcp.ready; echo "Apple chip ok" > /tmp/wcp.status'; } > $D/wcp_bt
+}
+st() { sh $D/wlaa_start.sh > /tmp/out 2>&1; }
+# two halves, each in a container of its own: "switches", and everything else
+if [ "$1" = switches ]; then
+A=/mnt/app/eso/aabt; unit; helper; sh $D/install.sh > /dev/null 2>&1
+# hotspot, CarPlay switch, start by itself
+fresh() { rm -rf /tmp/wlaa* /tmp/wcp* /tmp/devu-wlaa.so /tmp/mnt_args /tmp/hs_calls /tmp/sim_nochip; : > /tmp/aabt.started; }
+fresh; st; st; sleep 1; [ "`sed -n 1p /tmp/hs_calls`" = on ] && [ `grep -c watch /tmp/hs_calls` -eq 1 ] && ok || { bad "hotspot on, one watcher"; cat /tmp/hs_calls; }
+fresh; sh $D/cp_switch.sh > /tmp/out 2>&1; grep -q 'CarPlay (step 1): ON' /tmp/out && [ -f $A/cp_on ] && ok || bad "CarPlay on"
+st; [ $? -eq 0 ] && grep -q 'CarPlay (step 1, no picture yet): Apple chip ok' /tmp/out && grep -q '^Android Auto: started' /tmp/out && ok || { bad "both start"; cat /tmp/out; }
+st; [ `wc -l < /tmp/wcp_runs` -eq 1 ] && ok || bad "CarPlay helper starts once"
+sh $D/wlaa_stop.sh > /dev/null; [ "`cat /tmp/wcp.ready`" = 0 ] && ok || bad "stop closes CarPlay"
+st; [ "`cat /tmp/wcp.ready`" = 57342 ] && ok || bad "CarPlay after stop"
+sh $D/status.sh > /tmp/out 2>&1; grep -q 'CarPlay step 1: on, start by itself: off' /tmp/out && ok || { bad "status switches"; cat /tmp/out; }
+fresh; : > /tmp/sim_nochip; st; [ $? -ne 0 ] && grep -q 'NO CHIP' /tmp/out && grep -q '^Android Auto: started' /tmp/out && ok || bad "no chip: Android Auto still starts"
+fresh; sh $D/aa_switch.sh > /tmp/out 2>&1; grep -q 'Android Auto: OFF' /tmp/out; st; [ $? -eq 0 ] && [ ! -f /tmp/mnt_args ] && [ -f /tmp/wcp.ready ] && ok || bad "CarPlay alone"
+fresh; sh $D/cp_switch.sh > /dev/null; st; [ $? -ne 0 ] && grep -q 'both switched off' /tmp/out && [ ! -f /tmp/hs_calls ] && ok || bad "both off"
+sh $D/aa_switch.sh > /dev/null; [ ! -f $A/aa_off ] && [ ! -f $A/cp_on ] && ok || bad "switches back"
+AABT_SETTLE=0; AABT_PROVEN=0; export AABT_SETTLE AABT_PROVEN; : > /tmp/uaputl.cfg; mkdir -p /dev/io-usb; : > /dev/io-usb/io-usb
+boot() { fresh; rm -f /tmp/aabt.started; $B > /dev/null 2>&1; sleep ${1:-2}; }
+boot; [ ! -f /tmp/mnt_args ] && [ ! -f /tmp/wlaa.boot ] && ok || bad "boot: nothing by itself unless switched on"
+sh $D/boot_switch.sh > /tmp/out 2>&1; grep -q 'Start by itself: ON' /tmp/out && ok || bad "start by itself on"
+boot; [ -f /tmp/mnt_args ] && grep -q '^started by itself' /tmp/wlaa.boot && [ "`cat /mnt/ota/aabt/boots`" = 0 ] && ok || { bad "boot start"; cat /tmp/wlaa.boot; }
+$B > /tmp/o1 2>&1; sleep 1; [ `wc -l < /tmp/mnt_args` -eq 1 ] && ok || bad "second btstack start in a boot starts nothing"
+mkdir -p /dev/ooc; echo swdl > /dev/ooc/startup; boot; [ ! -f /tmp/mnt_args ] && grep -q 'mode swdl' /tmp/wlaa.boot && ok || bad "boot in update mode"
+echo normal > /dev/ooc/startup; AABT_PROVEN=20
+boot; boot; boot; [ -f /tmp/mnt_args ] && [ "`cat /mnt/ota/aabt/boots`" = 3 ] && ok || bad "three short starts counted"
+boot; [ ! -f /tmp/mnt_args ] && grep -q 'three starts in a row' /tmp/wlaa.boot && ok || { bad "guard after three"; cat /tmp/wlaa.boot; }
+sleep 20     # the earlier rounds put the count back to 0, as a unit that keeps running does
+AABT_PROVEN=0; echo 3 > /mnt/ota/aabt/boots; sh $D/boot_switch.sh > /dev/null; sh $D/boot_switch.sh > /dev/null; boot; [ -f /tmp/mnt_args ] && ok || bad "off and on tries again"
+: > $A/off; boot; [ ! -f /tmp/mnt_args ] && ok || bad "boot with the test off"; rm -f $A/off
+rm -rf /mnt/ota/aabt; : > /mnt/ota/aabt; boot; [ ! -f /tmp/mnt_args ] && grep -q 'cannot keep count' /tmp/wlaa.boot && ok || bad "no count, no start"; rm -f /mnt/ota/aabt
+boot; [ -f /mnt/ota/aabt/boots ] && ok || bad "count folder"
+fresh
+sh $D/uninstall.sh > /tmp/out 2>&1; [ $? -eq 0 ] && is /tmp/s0 && ok || { bad "uninstall after use gives back the unit as it was"; cat /tmp/out; }
+echo "aabt card, switches: $PASS passed, $FAIL failed"
+[ $FAIL = 0 ]; exit
+fi
 unit; ready
 is /tmp/s1 && grep -q AABT_MENU_OK $D/update_result.txt && ok || { bad "update adds the menu screen only"; cat $D/update_result.txt; }
 [ -f $CARD/_Swdlautorun.txt ] && [ ! -f $CARD/Swdlautorun.txt ] && ok || bad "autorun off"
@@ -51,12 +95,12 @@ st() { sh $D/wlaa_start.sh > /tmp/out 2>&1; }
 rm -f /tmp/aabt.started; st; [ $? -ne 0 ] && [ ! -f /tmp/mnt_args ] && grep -q 'restart the unit first' /tmp/out && ok || bad "start before the restart"
 : > /tmp/aabt.started; echo >> /sbin/io-usb; st; [ $? -ne 0 ] && [ ! -f /tmp/mnt_args ] && ok || bad "start on another USB program"
 head -c 130979 /dev/zero > /sbin/io-usb; : > /tmp/sim_nomount; st; [ $? -ne 0 ] && [ ! -f /tmp/wlaa.loaded ] && ok || bad "driver refused"
-rm -f /tmp/sim_nomount /tmp/mnt_args; st; [ $? -eq 0 ] && grep -q '^Started' /tmp/out && ok || { bad start; cat /tmp/out; }
+rm -f /tmp/sim_nomount /tmp/mnt_args; st; [ $? -eq 0 ] && grep -q '^Android Auto: started' /tmp/out && grep -q '^Hotspot: on' /tmp/out && ! grep -q CarPlay /tmp/out && ok || { bad start; cat /tmp/out; }
 grep -q -- '-T io-usb -o ioport=0,irq=0,apif=uap0,apport=7501 /tmp/devu-wlaa.so /dev/io-usb/io-usb' /tmp/mnt_args && ok || { bad "mount options"; cat /tmp/mnt_args; }
-st; grep -q Already /tmp/out && [ `wc -l < /tmp/mnt_args` -eq 1 ] && ok || bad "start twice loads once"
+st; grep -q 'already running' /tmp/out && [ `wc -l < /tmp/mnt_args` -eq 1 ] && ok || bad "start twice loads once"
 sh $D/wlaa_stop.sh > /dev/null; [ -f /tmp/wlaa.off ] && ok || bad stop
 sh $D/status.sh > /tmp/out 2>&1; grep -q 'wireless: stopped' /tmp/out && ok || bad "status stopped"
-st; grep -q 'On again' /tmp/out && [ ! -f /tmp/wlaa.off ] && [ `wc -l < /tmp/mnt_args` -eq 1 ] && ok || bad "start after stop"
+st; grep -q 'on again' /tmp/out && [ ! -f /tmp/wlaa.off ] && [ `wc -l < /tmp/mnt_args` -eq 1 ] && ok || bad "start after stop"
 echo "RESULT: stopped until the next restart" > /tmp/wlaa.log; st; [ $? -ne 0 ] && ok || bad "start after three failures"
 is /tmp/s2 && ok || bad "start and stop leave the unit's files alone"
 sleep 1; [ "`cat /tmp/wlaa_helper`" = mlan0 ] && [ "`cat /tmp/wlaa.wifi_mode`" = paused ] && ok || bad "Wi-Fi helper started once, paused"
@@ -65,7 +109,7 @@ rm -f /tmp/wlaa* /tmp/devu-wlaa.so; sh $D/wifi_normal.sh > /tmp/out 2>&1; grep -
 st; [ "`cat /tmp/wlaa.wifi_mode`" = normal ] && ok || bad "Wi-Fi mode kept"
 sh $D/wifi_mode.sh nonsense > /dev/null 2>&1; [ $? -ne 0 ] && [ "`cat $A/wifi_mode`" = normal ] && ok || bad "Wi-Fi mode refused"
 sh $D/status.sh > /tmp/out 2>&1; grep -q 'own Wi-Fi: normal' /tmp/out && ok || bad "status Wi-Fi"
-rm -f /tmp/wlaa* /tmp/devu-wlaa.so
+rm -rf /tmp/wlaa* /tmp/wcp* /tmp/devu-wlaa.so
 sh $D/install.sh > /tmp/out 2>&1; [ $? -eq 0 ] && $T/cmp -s $B.aabt-factory $D/backup/btstack && ok || bad "install twice"
 sh $D/uninstall.sh > /tmp/out 2>&1; [ $? -eq 0 ] && is /tmp/s0 && ok || { bad "uninstall gives back the unit as it was"; cat /tmp/out; }
 sh $D/uninstall.sh > /tmp/out 2>&1; [ $? -eq 0 ] && is /tmp/s0 && ok || bad "uninstall twice"
@@ -85,10 +129,12 @@ unit; echo x >> $B; snap > /tmp/s1; no "other btstack"
 unit; rm $D/libaabt_probe.so; no "missing library"
 unit; rm $D/devu-wlaa.so; no "missing driver"
 unit; rm $D/wlaa_wifi; no "missing Wi-Fi helper"
+unit; rm $D/wcp_bt; no "missing CarPlay helper"
+unit; rm $D/boot.sh; no "missing boot script"
 unit; echo 1000 > /tmp/sim_free; no "no room"
 mv /bin/cp /bin/cp.sim
 fakecp() { { echo '#!/bin/sh'; echo 'for a; do l=$a; done'; echo "case \"\$l\" in $1) echo x > \"\$l\"; exit 1 ;; esac"; echo 'exec /bin/cp.sim "$@"'; } > /bin/cp; chmod 755 /bin/cp; }
-for c in '*/backup/btstack' '*.aabt-factory.new' '*/unit.conf.new' '*/devu-wlaa.so.new' '*/wlaa_wifi.new' '*/libaabt_probe.so.new' '*.aabt-new'; do
+for c in '*/backup/btstack' '*.aabt-factory.new' '*/unit.conf.new' '*/devu-wlaa.so.new' '*/wlaa_wifi.new' '*/wlaa_hotspot.new' '*/wcp_bt.new' '*/boot.sh.new' '*/libaabt_probe.so.new' '*.aabt-new'; do
     /bin/cp.sim /bin/cp.sim /bin/cp; unit; fakecp "$c"; no "copy fails: $c"; done
 echo "aabt card: $PASS passed, $FAIL failed"
 [ $FAIL = 0 ]

@@ -7,6 +7,19 @@ B=/mnt/app/eso/bin/apps/btstack
 echo "btstack: `wc -c < $B 2>/dev/null | sed 's/ //g'` bytes (the wrapper is small)"
 if [ -f $B.aabt-factory ]; then echo "test installed"; else echo "test not installed"; fi
 if [ -f /mnt/app/eso/aabt/off ]; then echo "switched OFF"; fi
+A=/mnt/app/eso/aabt
+if [ -f $A/unit.conf ]; then
+    echo "Android Auto: `if [ -f $A/aa_off ]; then echo off; else echo on; fi`, CarPlay step 1: `if [ -f $A/cp_on ]; then echo on; else echo off; fi`, start by itself: `if [ -f $A/autostart ]; then echo on; else echo off; fi`"
+fi
+if [ -f /tmp/wlaa.boot ]; then echo "at this start: `sed -n 1p /tmp/wlaa.boot`"; cp /tmp/wlaa.boot "$D/wlaa_boot_tmp.log" 2>/dev/null; fi
+if [ -f /tmp/wlaa_hotspot.log ]; then
+    cp /tmp/wlaa_hotspot.log "$D/wlaa_hotspot_tmp.log" 2>/dev/null
+    echo "--- hotspot:"; tail -3 /tmp/wlaa_hotspot.log
+fi
+if [ -f /tmp/wcp.log ]; then
+    cp /tmp/wcp.log "$D/wcp_tmp.log" 2>/dev/null
+    echo "--- CarPlay: `cat /tmp/wcp.status 2>/dev/null`"; tail -6 /tmp/wcp.log
+fi
 if [ -f /tmp/aabt.started ]; then echo "this boot: btstack was started with the test library"; fi
 if [ -f /tmp/wlaa.off ]; then echo "wireless: stopped"
 elif [ -f /tmp/wlaa.ready ]; then echo "wireless: running"

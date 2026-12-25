@@ -4,12 +4,12 @@ screen AABluetoothTest Main
 
 keyValue
     value   String sys 0x00000000 0
-    label   "Wireless Android Auto test (step 2b)"
+    label   "Wireless Android Auto / CarPlay test"
     poll    0
 
 script
     value   sys 1 0x0100 "/fs/sda0/aabt/wlaa_start.sh"
-    label   "1. START (hotspot on, phone unplugged)"
+    label   "1. START (phone unplugged)"
 
 script
     value   sys 1 0x0100 "/fs/sda0/aabt/wlaa_stop.sh"
@@ -18,6 +18,18 @@ script
 script
     value   sys 1 0x0100 "/fs/sda0/aabt/status.sh"
     label   "3. Status and log to card"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/aabt/boot_switch.sh"
+    label   "Start by itself: on / off"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/aabt/aa_switch.sh"
+    label   "Android Auto: on / off"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/aabt/cp_switch.sh"
+    label   "CarPlay (step 1): on / off"
 
 script
     value   sys 1 0x0100 "/fs/sda0/aabt/wifi_paused.sh"

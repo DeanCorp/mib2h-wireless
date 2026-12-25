@@ -41,7 +41,7 @@ done
 if [ -z "$CONF" ]; then say "Not supported yet: $TRAIN. Nothing changed."; exit 1; fi
 say "Unit: $TRAIN"
 . "$CONF"
-for f in libaabt_probe.so devu-wlaa.so wlaa_wifi btstack_wrapper.sh aabt.esd lib_app_mount.sh; do
+for f in libaabt_probe.so devu-wlaa.so wlaa_wifi wlaa_hotspot wcp_bt wlaa_start.sh boot.sh btstack_wrapper.sh aabt.esd lib_app_mount.sh; do
     if [ ! -f "$D/$f" ]; then say "Missing $D/$f. Nothing changed."; exit 1; fi
 done
 
@@ -98,7 +98,12 @@ put()    # <file on the card> <name on the unit>
     if [ "$L1" != "$L2" ] || ! chmod 755 "$A/$2.new" || ! mv "$A/$2.new" "$A/$2"; then rm -f "$A/$2.new"; return 1; fi
     return 0
 }
-if ! put "$CONF" unit.conf || ! put "$D/devu-wlaa.so" devu-wlaa.so || ! put "$D/wlaa_wifi" wlaa_wifi || ! put "$D/libaabt_probe.so" libaabt_probe.so; then
+PUT=1
+if ! put "$CONF" unit.conf; then PUT=0; fi
+for f in devu-wlaa.so wlaa_wifi wlaa_hotspot wcp_bt wlaa_start.sh boot.sh libaabt_probe.so; do
+    if [ $PUT -eq 1 ] && ! put "$D/$f" $f; then PUT=0; fi
+done
+if [ $PUT -eq 0 ]; then
     undo; say "Copying the test files failed. The Bluetooth program was not changed."; exit 1
 fi
 rm -f "$A/off"

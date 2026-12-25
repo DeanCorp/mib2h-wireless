@@ -12,7 +12,10 @@ steps 2a and 2b work on the Golf (`MHI2_ER_VWG13_P4521`), the only car tested.
 | Facts of a train | `card/units/<train>.conf` | **yes**, one small file |
 | Install, start, stop, status, uninstall | `card/*.sh` | no; they read the unit's `.conf` |
 | The car's own Wi-Fi paused or off | `wlaa_wifi.c` | no; its network name is `STA_IF` in the `.conf` |
-| Hotspot password, asked once and checked | `set_key.sh` | no (still needs a way without a computer) |
+| Hotspot switched on, password found and checked | `wlaa_hotspot.c` | no; the unit's own settings, see below |
+| CarPlay's Bluetooth services, and the way to the helper | `wcp_bridge.h` (in the same library) | no; needs `bdaddr` in `btstacks.h` |
+| CarPlay's talk with the iPhone, with the Apple chip | `wcp_bt.c`, `iap2/` | chip at `/dev/i2c8`, address 0x11 on P4521 |
+| Start by itself, with its guard | `card/boot.sh` | no |
 
 Why a virtual USB phone: the unit's own Android Auto and our cluster map hook
 see a cable, so nothing in them should need changing for any train.
@@ -71,6 +74,17 @@ see a cable, so nothing in them should need changing for any train.
 - The unit's MirrorLink also connects to port 7501: only other devices on the hotspot count as the phone.
 - The phone may remember the car as wireless, and then refuse the cable (README).
 
+## The hotspot without typing (read in P4521's programs on 2026-12-25, not car-tested)
+
+- The unit's settings store, entries of `0x01b800e1`, as its engineering screen `mqb-wlan.esd` shows them: **41** the
+  hotspot switch (whole number, 0 or 1), **39** the current password (text). `connectionmanager` watches 41 and calls its own
+  `activateAP`, so writing 1 switches the hotspot on at once; it writes both itself when they change.
+- Read and written with the unit's own `/eso/bin/apps/pc i:28836065:41 [1]` and `pc s:28836065:39`; it prints just the value.
+- Second source: the stored hotspot itself, `pc b:1062713629:2` (as emotional-lau reads it from the database).
+- Every candidate is checked against the running key (PBKDF2), so another train with other entries gives "not found",
+  never a wrong password.
+- One hotspot only: `/etc/boot/startup.sh` loads the Wi-Fi driver with `drv_mode=3,max_uap_bss=1`.
+
 ## CarPlay
 
 Only for units whose own CarPlay is already active. Nothing here unlocks it.
@@ -86,11 +100,12 @@ Only for units whose own CarPlay is already active. Nothing here unlocks it.
   service with its own switch, never a second wrapper.
 - Try the factory receiver first: less code, and our cluster map for CarPlay hooks into it already.
 - More `btstack` functions will be needed; add them to `btstacks.h` and to the finder together.
+- **Step 1 is built** (services, link, identification, Apple chip, hotspot details), tested only against a made-up iPhone.
+  Step 2 is the receiver: the factory `dio_manager` started a second time for `uap0`, as emotional-lau and congobg do.
 - Projects to read, with licences: `REFERENCES.md`. Testing needs an iPhone.
 
 ## Before it can leave the test stage
 
 - Switches in the green menu and the settings page, Android Auto and CarPlay as equals, both off by default.
-- The password asked on the unit itself, not from a computer.
-- The START step by itself after a restart, with a guard: if the unit restarted during the last start, stay off.
+- The automatic password and the start by itself (both built 2026-12-25) proven in a car.
 - Cable and wireless in turn, a phone that isn't the usual one, and Bluetooth calls during Android Auto.

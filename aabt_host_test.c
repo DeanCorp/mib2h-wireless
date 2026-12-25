@@ -7,7 +7,7 @@
 #define WLAA_DIR "/tmp/aabt_test"
 static int fake_hotspot = 1;
 #define AP_CFG "/tmp/aabt_test_uaputl.cfg"
-#define AP_PASSWORD "/tmp/aabt_test_password"
+#define AP_KEY "/tmp/aabt_test_password"
 #include <stdint.h>
 static int fake_send_calls, fake_credit_calls, fake_accept_calls;
 static uint8_t last_sent[256];
@@ -47,7 +47,7 @@ int main(void)
     put_file(READY, "garbage\n"); assert(!read_ready());
     put_file(READY, "10.173.189.1 7501\n"); assert(read_ready() && tcp_port == 7501);
     n = build_start_request(f);
-    (void)setup_thread;
+    (void)setup_thread; (void)cp_thread;
     remove("/tmp/aabt.log");
     assert(n == (int)sizeof want && memcmp(f, want, n) == 0);
     assert(attrs[0].id == 1);                   /* the stack's record check wants 0x0001 first */
@@ -74,12 +74,12 @@ int main(void)
     c = fopen(AP_CFG, "w");
     fputs(" SSID=\"Te=st AP\"\n AP_MAC=02:00:00:00:00:01\n PSK=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n", c);
     fclose(c);
-    remove(AP_PASSWORD);
+    remove(AP_KEY);
     tx_busy = 0;
     rf_callback(chan_mem, ev); assert(fake_send_calls == 2 && !ap.key[0]);
-    c = fopen(AP_PASSWORD, "w"); fputs("s3cret pass\n", c); fclose(c);
+    c = fopen(AP_KEY, "w"); fputs("s3cret pass\n", c); fclose(c);
     rf_callback(chan_mem, ev); assert(fake_send_calls == 3 && strcmp(ap.key, "s3cret pass") == 0);
-    remove(AP_PASSWORD);
+    remove(AP_KEY);
     /* what the phone reports becomes a line for the green menu, and the USB half gets its time stamp */
     {
         uint8_t good[] = { 0, 2, 0, 6, 8, 0 }, bad[] = { 0, 11, 0, 6, 8, 0xf5, 255, 255, 255, 255, 255, 255, 255, 255, 1 };

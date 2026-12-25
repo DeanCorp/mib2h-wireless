@@ -17,6 +17,10 @@ SZ=`wc -c < "$F" 2>/dev/null | sed 's/ //g'`
 if [ -z "$SIZE" ] || [ "$SZ" != "$SIZE" ]; then
     exec "$F" "$@"
 fi
+# Start by itself (opt-in). Double background: it is nobody's child afterwards.
+if [ -f /mnt/app/eso/aabt/autostart ] && [ -f /mnt/app/eso/aabt/boot.sh ]; then
+    ( sh /mnt/app/eso/aabt/boot.sh < /dev/null > /dev/null 2>&1 & )
+fi
 AABT_ON=1
 export AABT_ON
 if [ -n "$LD_PRELOAD" ]; then LD_PRELOAD="$L:$LD_PRELOAD"; else LD_PRELOAD="$L"; fi

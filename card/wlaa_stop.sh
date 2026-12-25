@@ -1,6 +1,9 @@
 #!/bin/sh
-# Wireless Android Auto: STOP. The virtual phone is unplugged and the driver goes
-# quiet; it is never unloaded from a running USB system. A restart clears it.
-if [ ! -f /tmp/wlaa.loaded ]; then echo "Not running."; exit 0; fi
-: > /tmp/wlaa.off
+# Wireless test: STOP. The virtual phone is unplugged and the driver goes quiet;
+# it is never unloaded from a running USB system. CarPlay takes no new iPhone.
+# A restart clears it.
+if [ ! -f /tmp/wlaa.loaded ] && [ ! -f /tmp/wcp.started ]; then echo "Not running."; exit 0; fi
+if [ -f /tmp/wlaa.loaded ]; then : > /tmp/wlaa.off; fi
+if [ -f /tmp/wcp.ready ]; then echo 0 > /tmp/wcp.ready; fi
 echo "Stopped."
+exit 0

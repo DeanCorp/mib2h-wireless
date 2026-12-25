@@ -25,6 +25,10 @@ its component repos:
 
 [congobg/MHI2Q_WiFi_CarPlay](https://github.com/congobg/MHI2Q_WiFi_CarPlay) lists wireless Android Auto too, but for
 the Qualcomm units (MHI2Q), under PolyForm Noncommercial, which doesn't mix with our GPL-3.0: ideas only, no code.
+Its `docs/issue_log.md` is a good list of what goes wrong later (read 2026-12-25): tell the iPhone the running channel, not
+one read too early (its finding 27); Android refuses the 64-digit key (B-21, as in our Golf); two phones connecting at once
+can crash `btstack` (B-17); a leftover wireless `dio_manager` blocks the next session (B-10); the wireless session needs
+its own `mdnsd` start (finding 28); the factory receiver works over Wi-Fi with both its firmwares.
 
 Its successor, [congobg/Audi_WiFi_SmartPhone_AltScreen](https://github.com/congobg/Audi_WiFi_SmartPhone_AltScreen),
 says it covers MHI2 (our kind of unit) as well, with wireless CarPlay **and** Android Auto. It has no licence: ideas only.
@@ -36,13 +40,13 @@ Owner, 2026-12-24: support wireless CarPlay soon if the Android Auto test works;
 | Project | Licence | State | Useful for |
 |---|---|---|---|
 | [tomasz-twardzicki/MHI2-Carplay-Maps](https://github.com/tomasz-twardzicki/MHI2-Carplay-Maps) | GPL-3.0 | wireless releases (v1.6.x, v1.7.0-e) run in a car on `MU1367`, **our firmware** | the closest match. v1.6.x uses closed parts from omonob: check every file's source before using it |
-| [chrzanowy/mhi2-wireless-carplay](https://github.com/chrzanowy/mhi2-wireless-carplay) | GPL-3.0 | daily use on `P4512_1` (`MU1161`); its `MU1367` profile hasn't run in a car | own receiver with full source, one profile folder per firmware. It says `P4521` has the same `btstack` and interface as its `K4525_1` profile |
+| [chrzanowy/mhi2-wireless-carplay](https://github.com/chrzanowy/mhi2-wireless-carplay) | GPL-3.0 | daily use on `P4512_1` (`MU1161`); its `MU1367` profile hasn't run in a car | own receiver with full source, one profile folder per firmware. **Our `iap2/` folder is copied from it.** It says `P4521` has the same `btstack` and interface as its `K4525_1` profile |
 | [emotional-lau/Audi-MHI2-Wireless-CarPlay](https://github.com/emotional-lau/Audi-MHI2-Wireless-CarPlay) | GPL-3.0 | car-tested on Audi `P0916`, 3 h 23 min without a drop | uses the factory CarPlay receiver over the car's hotspot; steps aside for a cable; stays stock when `/dev/ooc/startup` isn't normal |
 | [tayler-king/r8-wireless-carplay](https://github.com/tayler-king/r8-wireless-carplay) | GPL-3.0 | runs on Audi R8 `P5099` | hotspot and Bluetooth hand-off |
 | [luka-dev/mib2q-carplay-rgi](https://github.com/luka-dev/mib2q-carplay-rgi) | GPL-3.0 | runs on MHI2Q | the protocol stages (other unit type) |
 | [chefranov/mhi2-au37x-carplay](https://github.com/chefranov/mhi2-au37x-carplay) | own terms, read first | opt-in beta on Audi A3 and Q2 | ideas for the A3 |
 | [omonob/VW-MHI2-Wireless-Carplay-Maps](https://github.com/omonob/VW-MHI2-Wireless-Carplay-Maps) | GPL-3.0 label, no source | public experimental release | its documents only, never its binaries |
-| [joeyQuery/MHI2-wirelessCarPlay](https://github.com/joeyQuery/MHI2-wirelessCarPlay) | none | says it doesn't work end to end yet | its notes only |
+| [joeyQuery/MHI2-wirelessCarPlay](https://github.com/joeyQuery/MHI2-wirelessCarPlay) | none | says it doesn't work end to end yet | its notes only: where the factory CarPlay is tied to the cable (`/dev/ipod0`, and `mdnsd` to `carplay0`) |
 
 What CarPlay shares with Android Auto, so build it once: the Bluetooth wrapper, the hotspot details, the firewall
 opening, the list of allowed phones, and the green-menu switches. Only one library can own `btstack`, so both services

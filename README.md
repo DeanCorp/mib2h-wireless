@@ -12,7 +12,8 @@ connects over Wi-Fi, a virtual phone is plugged into the unit's USB system, and
 the unit starts its own Android Auto as if a cable were there. **It works in
 the owner's Golf (2026-12-24); no other car was tested.** Calls and music over Bluetooth should be unchanged.
 
-**Nothing starts by itself.** After every restart you press START in the menu.
+**Nothing starts by itself** unless you switch that on: after every restart you
+press START in the menu.
 If something goes wrong, restart the unit: that clears everything.
 
 **The car's own Wi-Fi** (when the unit itself is on a home or phone network)
@@ -49,13 +50,36 @@ Safety:
 - The library checks every address it uses and does nothing on any other
   btstack.
 
-## The hotspot's password
+## The hotspot
 
-The unit keeps only a 64-digit key made from the hotspot's password, and phones
-want the password itself. Enter it once: `set_key.sh` (on the computer, over SSH)
-asks for it without showing it, checks it against the car's own key, and stores
-it on the unit in `/mnt/app/eso/aabt/hotspot_password`. Uninstall removes it.
-Enter it again after changing the hotspot's name or password.
+START looks whether the car's hotspot is on, and switches it on if not (the same
+setting as in the Wi-Fi menu; it stays on afterwards). Then it finds the password
+by itself: nobody has to type it. It comes from the unit's own settings, and is
+used only when the key made from it is the key the running hotspot really has.
+It is kept in memory, passed to the phone over Bluetooth, and never logged.
+Change the name or password in the car's menu and it is found again within seconds.
+
+There is no second hotspot of our own: the unit starts its Wi-Fi driver with room
+for exactly one (`max_uap_bss=1` in its boot script).
+
+## Switches
+
+| Menu row | After installing | |
+|---|---|---|
+| Android Auto: on / off | on | |
+| CarPlay (step 1): on / off | off | the Bluetooth talk only, **no picture yet**: see below |
+| Start by itself: on / off | off | START after every restart, about half a minute after Bluetooth is up |
+
+Each row turns its switch over and says the new state. Restart afterwards.
+
+**Start by itself** has a guard: when the unit did not run for 90 seconds after
+three such starts in a row, it starts nothing any more until you switch the row
+off and on. It also does nothing while the unit is in update mode.
+
+**CarPlay, step 1** needs an iPhone and a unit whose own CarPlay is active. The car
+offers itself, proves itself with the unit's Apple chip and gives the iPhone the
+hotspot. There is no receiver behind it yet, so CarPlay does not open. Without an
+iPhone the status still tells whether the Apple chip answers.
 
 ## Steps
 
@@ -64,10 +88,9 @@ Enter it again after changing the hotspot's name or password.
    starts by itself and only adds the menu screen
    (`aabt/update_result.txt` ends with "AABT_MENU_OK"). Restart the unit.
 2. Green menu > AABluetoothTest > "4. Install". It ends with "Installed".
-   (Over SSH: `sh /fs/sda0/aabt/install.sh`.) Enter the hotspot's password once
-   (above), then restart the unit.
-3. **Switch on the car's hotspot** in the unit's Wi-Fi menu. Without it nothing
-   can work; the status then says "SWITCH ON THE HOTSPOT".
+   (Over SSH: `sh /fs/sda0/aabt/install.sh`.) Restart the unit.
+3. Nothing to do for the hotspot. If START says it is OFF, switch it on in the
+   unit's Wi-Fi menu.
 4. Phone: unplugged, unlocked, Bluetooth and Wi-Fi on, "Wireless Android Auto"
    on in Android Auto's settings.
 5. Green menu > AABluetoothTest > "1. START". Wait up to a minute.
@@ -90,6 +113,12 @@ Bluetooth half, `aabt.log`:
 | `the phone says it joined the car's hotspot` | password and hotspot are right |
 | `did not find the hotspot` | it is switched off |
 | `refused the hotspot's details at once` | the password is wrong |
+| `CarPlay: services offered` | iPhones can see the car |
+
+Hotspot, `wlaa_hotspot_tmp.log`: switch on or off, and where the password came from.
+
+CarPlay, `wcp_tmp.log`: `the Apple chip answers`, `the iPhone accepts who we are`,
+`the iPhone accepts the Apple chip`, `STEP 1 WORKS`. A start by itself: `wlaa_boot_tmp.log`.
 
 The car's own Wi-Fi, `wlaa_wifi_tmp.log`: when it was paused and put back.
 
