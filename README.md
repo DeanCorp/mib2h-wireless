@@ -10,13 +10,27 @@ without it; the settings come up as a section in the shared page of
 
 | | State |
 |---|---|
-| Wireless Android Auto | works in one car, the Golf `MHI2_ER_VWG13_P4521` |
+| Wireless Android Auto | works in one car, the Golf `MHI2_ER_VWG13_P4521`; 48 more trains prepared, no car yet |
 | Wireless CarPlay | step 1 only (the Bluetooth talk), no picture yet |
 | Hotspot channel and width, start by itself | built, not car-tested |
 
 
-**Only for the owner's Golf (`MHI2_ER_VWG13_P4521`).** Never in a release. The
-install refuses any train without a file in `units/`.
+## Which cars
+
+49 trains are on the card; the install refuses every other one. **Only the Golf has run it.** The other 48
+were compared with the Golf's firmware file by file (`tools/make_units.py`), not driven: there the install
+starts with Android Auto and CarPlay switched off, and testers switch them on by hand. Keep the card: it
+holds the backup. A train is the firmware name without the last `_1` or `_2`.
+
+| Make | Trains (`MHI2_...`) |
+|---|---|
+| VW | `ER_VWG13_P4521` (**tested**), `ER_VWG11_` K3332, K3342, P3301, `US_VWG13_P3659`, `CN_VW48x_` P0627, P0841, P1102 |
+| Skoda | `ER_SKG13_` P4518, P4526, `ER_SKG11_` K3333, K3343 |
+| SEAT | `ER_SEG11_` K4522, P3302, P4193, P4517, P4709 |
+| Audi (Europe) | `AU37x_` P4203, P5089, `AU276_P5088`, `AU43x_P5098`, `AU57x_` K3663, P3634, `AU62x_` K3331, P5099, `AUG22_` K3346, P3241 |
+| Audi (USA) | `AU276_P5083`, `AU37x_` K5512, P4219, P5107, `AU43x_` P5124, P5180, `AU57x_` K3324, K3341, `AU62x_` P5125, P5181, `AUG22_` K3345, K3347 |
+| Audi (China) | `AU57x_K1006`, `AUG22_K0730` |
+| Porsche | `ER_POG11_` K4185, K5126, `ER_POG24_` K4196, K4224, K5137, `US_POG11_K5186`, `US_POG24_K5136`, `CN_POG11_K0816` |
 
 Other trains and CarPlay: [PORTING.md](PORTING.md). Other projects:
 [REFERENCES.md](REFERENCES.md).

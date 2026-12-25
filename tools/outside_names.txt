@@ -20,6 +20,7 @@ closedir
 connect
 devctl
 devctlv
+dlsym
 dup2
 execl
 execv

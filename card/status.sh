@@ -9,6 +9,8 @@ if [ -f $B.aabt-factory ]; then echo "test installed"; else echo "test not insta
 if [ -f /mnt/app/eso/aabt/off ]; then echo "switched OFF"; fi
 A=/mnt/app/eso/aabt
 if [ -f $A/unit.conf ]; then
+    . $A/unit.conf
+    echo "train: $TRAIN, run in a car before: ${TESTED:-no}"
     echo "Android Auto: `if [ -f $A/aa_off ]; then echo off; else echo on; fi`, CarPlay step 1: `if [ -f $A/cp_on ]; then echo on; else echo off; fi`, start by itself: `if [ -f $A/autostart ]; then echo on; else echo off; fi`"
 fi
 if [ -f /tmp/wlaa.boot ]; then echo "at this start: `sed -n 1p /tmp/wlaa.boot`"; cp /tmp/wlaa.boot "$D/wlaa_boot_tmp.log" 2>/dev/null; fi
@@ -46,10 +48,10 @@ if [ -f /tmp/wlaa.log ]; then
     echo "--- USB half:"; tail -8 /tmp/wlaa.log
 fi
 {
-    netstat -an 2>/dev/null | grep "[.:]7501 "
+    netstat -an 2>/dev/null | grep "[.:]${AP_PORT:-7501} "
     ifconfig uap0 2>/dev/null | grep -v address
     echo "addresses given to devices on the hotspot: `grep -c 'DHCPACK(uap0)' /tmp/dnsmasq.log 2>/dev/null`"
-    /mnt/app/armle/sbin/pfctl -v -s rules 2>/dev/null | awk '/7500:7501/ { n = 3 } n > 0 { print; n-- }'
+    /mnt/app/armle/sbin/pfctl -v -s rules 2>/dev/null | awk '/7500:7501/ || /49152/ { n = 3 } n > 0 { print; n-- }'
 } > "$D/network_tmp.log" 2>&1
 if [ -f /tmp/aabt.status ]; then echo "service: `cat /tmp/aabt.status`"; else echo "service: not registered (yet)"; fi
 if [ -f /tmp/aabt.log ]; then

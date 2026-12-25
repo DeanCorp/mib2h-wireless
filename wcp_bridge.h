@@ -166,12 +166,14 @@ static void *cp_thread(void *arg)
 {
     uint8_t *chan = (uint8_t *)cp_chan_mem;
     unsigned gen = 0;
+    const volatile uint8_t *own;
     int i, rc = -1, sock = -1;
     (void)arg;
-    if (!bs->bdaddr) { lg("CarPlay: not prepared for this btstack"); return NULL; }
+    own = bs->own ? (const uint8_t *)dlsym(RTLD_DEFAULT, "bt") : NULL;
+    if (!own) { lg("CarPlay: not prepared for this btstack"); return NULL; }
     sleep(30);
     while (!cp_port()) sleep(2);
-    for (i = 0; i < 30 && !cp_store_address((const volatile uint8_t *)(uintptr_t)bs->bdaddr); i++) sleep(2);
+    for (i = 0; i < 30 && !cp_store_address(own + bs->own); i++) sleep(2);
     if (i == 30) { lg("CarPlay: the car's Bluetooth address is not known, giving up"); return NULL; }
     *(void (**)(void *, uint8_t *))(chan + 8) = cp_callback;
     *(uint16_t *)(chan + 0xc) = 0x13ab;

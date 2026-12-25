@@ -58,8 +58,9 @@ cp iap2/LICENSE "$OUT/aabt/LICENSE-GPL3.txt"
 python3 make_metainfo.py "$OUT" "$(date +%y%m%d%H%M)"
 docker run --rm --platform linux/amd64 -v "$ROOT":/w:ro mib-unit-sim:3 sh /w/card_test.sh switches & SW=$!
 docker run --rm --init --platform linux/amd64 -v "$ROOT":/w:ro mib-unit-sim:3 sh /w/card_test.sh carplay & CPT=$!
+docker run --rm --platform linux/amd64 -v "$ROOT":/w:ro mib-unit-sim:3 sh /w/card_test.sh trains & TRN=$!
 docker run --rm --platform linux/amd64 -v "$ROOT":/w:ro mib-unit-sim:3 sh /w/card_test.sh
-wait $SW; wait $CPT
+wait $SW; wait $CPT; wait $TRN
 wait $HOT; wait $WCP
 (cd "$OUT" && rm -f ../aabt-step2b.zip && zip -qr -X ../aabt-step2b.zip . -x '*.DS_Store')
 ls -l "$OUT/aabt" dist/aabt-step2b.zip

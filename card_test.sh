@@ -15,8 +15,8 @@ unit()
     CARD=${1:-/fs/sda0}; D=$CARD/aabt
     cp -R /w/dist/aabt-step2b/. $CARD/
     { echo '#!/bin/sh'; echo 'echo "factory preload=$LD_PRELOAD on=$AABT_ON args=$*"; exit 0'; } > $B
-    n=$((1846503 - `wc -c < $B`)); head -c $n /dev/zero >> $B; chmod 755 $B
-    echo "Current train = 'MHI2_ER_VWG13_P4521_2'" > /net/rcc/dev/shmem/version.txt
+    n=$((${SIZE:-1846503} - `wc -c < $B`)); head -c $n /dev/zero >> $B; chmod 755 $B
+    echo "Current train = '${TRAIN_NOW:-MHI2_ER_VWG13_P4521_2}'" > /net/rcc/dev/shmem/version.txt
     snap > /tmp/s0
     cp $D/GEM/aabt.esd $E          # what the update itself copies
     snap > /tmp/s1
@@ -99,6 +99,38 @@ for n in airplayd wlcpd wlcp-bonjour; do : > /tmp/sim_end_$n; done; : > /tmp/wcp
 echo "aabt card, CarPlay picture: $PASS passed, $FAIL failed"
 [ $FAIL = 0 ]; exit
 fi
+if [ "$1" = trains ]; then
+A=/mnt/app/eso/aabt; C=/w/dist/aabt-step2b/aabt/units
+val() { sed -n "s/^$1=//p" $2; }
+# every train on the card: installs under its own name, starts switched off, and comes out again without a trace
+N=0
+for f in $C/*.conf; do
+    N=$((N+1)); t=`val TRAIN $f`; SIZE=`val BTSTACK_SIZE $f`
+    if [ "`val TESTED $f`" = yes ]; then [ "$t" = MHI2_ER_VWG13_P4521 ] && ok || bad "$t says it ran in a car"; continue; fi
+    TRAIN_NOW=`echo $t | sed 's/_AU\([0-9]*\)X_/_AU\1x_/; s/_VW\([0-9]*\)X_/_VW\1x_/'`_1
+    unit; sh $D/install.sh > /tmp/out 2>&1
+    [ $? -eq 0 ] && $T/cmp -s $f $A/unit.conf && [ -f $A/aa_off ] && [ ! -f $A/cp_on ] && [ ! -f $A/autostart ] && [ -f $D/backup/btstack.$t ] && grep -q "NOT TESTED" /tmp/out && ok || { bad "$TRAIN_NOW installs, all off"; cat /tmp/out; }
+    sh $D/uninstall.sh > /tmp/out 2>&1; $T/cmp -s $B $D/backup/btstack.$t && [ ! -d $A ] && [ ! -f $B.aabt-factory ] && ok || { bad "$TRAIN_NOW uninstalls"; cat /tmp/out; }
+done
+[ $N -ge 49 ] && ok || bad "only $N trains on the card"
+# an Audi A3 in full: switched on by hand, listens on the port its firewall opens
+TRAIN_NOW=MHI2_ER_AU37x_P5089_1; SIZE=1846756; unit; helper; sh $D/install.sh > /dev/null 2>&1
+: > /tmp/aabt.started; st; [ $? -ne 0 ] && grep -q "both switched off" /tmp/out && [ ! -f /tmp/mnt_args ] && ok || bad "off until switched on"
+sh $D/aa_switch.sh > /tmp/out 2>&1; [ ! -f $A/aa_off ] && ok || bad "switched on"
+st; grep -q "apport=49152" /tmp/mnt_args && grep -q "/dev/io-usb/io-usb" /tmp/mnt_args && ok || { bad "port of this train"; cat /tmp/out /tmp/mnt_args; }
+sh $D/install.sh > /tmp/out 2>&1; [ ! -f $A/aa_off ] && ok || bad "a second install keeps the choice"
+sh $D/status.sh > /tmp/out 2>&1; grep -q "MHI2_ER_AU37X_P5089, run in a car before: no" /tmp/out && ok || { bad "status names the train"; cat /tmp/out; }
+# the same card in a second car: each keeps its own backup, and gets its own back when the unit lost its copy
+CARDS=`mktemp -d`; cp -R $D/backup $CARDS/; TRAIN_NOW=MHI2_ER_VWG13_P4521_2; SIZE=1846503; unit; cp -R $CARDS/backup $D/
+sh $D/install.sh > /tmp/out 2>&1; [ $? -eq 0 ] && [ `ls $D/backup | wc -l` -eq 2 ] && [ ! -f $A/aa_off ] && ok || { bad "second car, same card"; cat /tmp/out; }
+rm -f $B.aabt-factory; sh $D/uninstall.sh > /tmp/out 2>&1; [ `wc -c < $B` -eq 1846503 ] && ok || { bad "the right car's backup"; cat /tmp/out; }
+# refused, and nothing touched
+refused() { unit; snap > /tmp/s2; sh $D/install.sh > /tmp/out 2>&1; [ $? -ne 0 ] && is /tmp/s2 && ok || { bad "$1"; cat /tmp/out; }; }
+TRAIN_NOW=MHI2_ER_VWG11_K2158_1; SIZE=1762919; refused "a train that is not on the card"
+TRAIN_NOW=MHI2_ER_AU37x_P50891_1; SIZE=1846756; refused "a longer number is another train"
+TRAIN_NOW=MHI2_ER_AU37x_P5089_1; SIZE=1846757; refused "another build of a known train"
+echo "aabt card, trains: $PASS passed, $FAIL failed"; [ $FAIL = 0 ]; exit
+fi
 if [ "$1" = switches ]; then
 A=/mnt/app/eso/aabt; unit; echo 11 > /tmp/sim_ch; helper; sh $D/install.sh > /dev/null 2>&1
 # the shared settings page: our section, through its own setter
@@ -175,7 +207,7 @@ grep -q AABT_OK $D/update_result.txt && $T/cmp -s $B $D/btstack_wrapper.sh && $T
 for f in `sed -n 's|.*"/fs/sda0/\(aabt/[^"]*\)".*|\1|p' $E`; do [ -f $CARD/$f ] && ok || bad "menu names $f"; done
 helper; sh $D/install.sh > /tmp/out 2>&1; [ $? -eq 0 ] && grep -q '^Installed' /tmp/out && ok || { bad install; cat /tmp/out; }
 $T/cmp -s $B $D/btstack_wrapper.sh && $T/cmp -s /mnt/app/eso/aabt/libaabt_probe.so $D/libaabt_probe.so && ok || bad "wrapper and library in place"
-$T/cmp -s $B.aabt-factory $D/backup/btstack && ok || bad "factory copy and card backup"
+$T/cmp -s $B.aabt-factory $D/backup/btstack.MHI2_ER_VWG13_P4521 && ok || bad "factory copy and card backup"
 $B -x 1 > /tmp/o1 2>/dev/null; $B -x 1 > /tmp/o2 2>/dev/null
 grep -q 'libaabt_probe.so on=1 args=-x 1' /tmp/o1 && grep -q 'preload= on= args=-x 1' /tmp/o2 && ok || { bad "library on the first start only"; cat /tmp/o1 /tmp/o2; }
 rm -f /tmp/aabt.started; sh $D/all_switch.sh > /dev/null; $B > /tmp/o1 2>/dev/null; grep -q 'preload= ' /tmp/o1 && ok || bad "off"
@@ -203,7 +235,7 @@ sh $D/wifi_next.sh > /dev/null; [ "`cat $A/wifi_mode`" = paused ] && ok || bad "
 sh $D/wifi_mode.sh nonsense > /dev/null 2>&1; [ $? -ne 0 ] && [ "`cat $A/wifi_mode`" = normal ] && ok || bad "Wi-Fi mode refused"
 sh $D/status.sh > /tmp/out 2>&1; grep -q 'own Wi-Fi: normal' /tmp/out && ok || bad "status Wi-Fi"
 rm -rf /tmp/wlaa* /tmp/wcp* /tmp/devu-wlaa.so
-sh $D/install.sh > /tmp/out 2>&1; [ $? -eq 0 ] && $T/cmp -s $B.aabt-factory $D/backup/btstack && ok || bad "install twice"
+sh $D/install.sh > /tmp/out 2>&1; [ $? -eq 0 ] && $T/cmp -s $B.aabt-factory $D/backup/btstack.MHI2_ER_VWG13_P4521 && ok || bad "install twice"
 sh $D/uninstall.sh > /tmp/out 2>&1; [ $? -eq 0 ] && is /tmp/s0 && ok || { bad "uninstall gives back the unit as it was"; cat /tmp/out; }
 sh $D/uninstall.sh > /tmp/out 2>&1; [ $? -eq 0 ] && is /tmp/s0 && ok || bad "uninstall twice"
 # the factory copy on the unit lost: the card's is used
@@ -230,7 +262,7 @@ unit; rm $D/mib2h-wireless.msd; no "missing page section"
 unit; echo 1000 > /tmp/sim_free; no "no room"
 mv /bin/cp /bin/cp.sim
 fakecp() { { echo '#!/bin/sh'; echo 'for a; do l=$a; done'; echo "case \"\$l\" in $1) echo x > \"\$l\"; exit 1 ;; esac"; echo 'exec /bin/cp.sim "$@"'; } > /bin/cp; chmod 755 /bin/cp; }
-for c in '*/backup/btstack' '*.aabt-factory.new' '*/unit.conf.new' '*/devu-wlaa.so.new' '*/wlaa_wifi.new' '*/wlaa_hotspot.new' '*/wcp_bt.new' '*/boot.sh.new' '*/page_set.sh.new' '*/hotspot_radio.sh.new' '*/lib_app_mount.sh.new' '*/libaabt_probe.so.new' '*.aabt-new'; do
+for c in '*/backup/btstack.*' '*.aabt-factory.new' '*/unit.conf.new' '*/devu-wlaa.so.new' '*/wlaa_wifi.new' '*/wlaa_hotspot.new' '*/wcp_bt.new' '*/boot.sh.new' '*/page_set.sh.new' '*/hotspot_radio.sh.new' '*/lib_app_mount.sh.new' '*/libaabt_probe.so.new' '*.aabt-new'; do
     /bin/cp.sim /bin/cp.sim /bin/cp; unit; fakecp "$c"; no "copy fails: $c"; done
 echo "aabt card: $PASS passed, $FAIL failed"
 [ $FAIL = 0 ]

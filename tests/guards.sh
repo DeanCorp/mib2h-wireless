@@ -59,6 +59,16 @@ if git rev-parse --git-dir > /dev/null 2>&1; then
     git grep -nIE '/(Users|Volumes)/[A-Za-z]|t\.me/|BEGIN [A-Z ]*PRIVATE KEY|\bWVW[A-Z0-9]{14}\b' -- . ':!tests' ':!tools/exe_check.py' && bad "a private path, link, key or VIN in git (rule 8)"
 fi
 
+# rule 3: a train is offered only with a complete file. No car has run it unless the file says so.
+for f in card/units/*.conf; do
+    t=$(sed -n 's/^TRAIN=//p' "$f")
+    [ "card/units/$t.conf" = "$f" ] || bad "$f names another train (rule 3)"
+    case "$(sed -n 's/^AP_PORT=//p' "$f")" in 7501|49152) ;; *) bad "$f: a port the factory firewall may not open (rule 3)" ;; esac
+    grep -qE '^TESTED=(yes|no)$' "$f" && grep -qE '^BTSTACK_SIZE=[0-9]{7}$' "$f" && grep -qE '^IOUSB_SIZE=[0-9]{6}$' "$f" &&
+        grep -q '^USB_NODE=/dev/io-usb/io-usb$' "$f" && grep -q '^AP_IF=uap0$' "$f" || bad "$f is not complete (rule 3)"
+done
+[ "$(grep -l '^TESTED=yes' card/units/*.conf)" = card/units/MHI2_ER_VWG13_P4521.conf ] || bad "a train says it ran in a car: add it here with who and when (rule 3)"
+
 # rule 12: the shared tools are the same file in every project (checked when the others are beside this one)
 for r in ../mib-settings ../mib-cluster-map ../mibtoolbox/release/repo; do
     for f in unit_shell_lint.py check_scripts.py; do
