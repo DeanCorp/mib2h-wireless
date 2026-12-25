@@ -15,7 +15,15 @@ the owner's Golf (2026-12-24); no other car was tested.** Calls and music over B
 **Nothing starts by itself.** After every restart you press START in the menu.
 If something goes wrong, restart the unit: that clears everything.
 
-It runs no Wi-Fi command and changes no firewall rule: it listens on a port the
+**The car's own Wi-Fi** (when the unit itself is on a home or phone network)
+shares one radio with the hotspot. While it searches, sound stutters; when it
+joins, the hotspot restarts and the phone drops out. So by default the search
+is paused while a phone is connected, and goes on 30 s after the phone has left.
+The menu has three choices: paused, always off, normal. The hotspot is never
+touched, and a restart clears it. If you switch the car's Wi-Fi off yourself
+during a pause, it is switched on again afterwards. Not tested in a car yet.
+
+It changes no firewall rule: it listens on a port the
 car's firewall already allows from its hotspot (7501). MirrorLink
 over the hotspot may not work while the test is on. The hotspot's name and key
 are never logged.
@@ -65,7 +73,9 @@ Enter it again after changing the hotspot's name or password.
 5. Green menu > AABluetoothTest > "1. START". Wait up to a minute.
    **The first time**, open the App (phone) menu on the unit and pick
    "Android Auto wireless": the unit starts a new phone only when it is picked
-   by hand. You have 5 minutes. After that it should start by itself.
+   by hand. You have 5 minutes. After that it should start by itself, also after
+   a drop. If it doesn't, pick it by hand once more: a session that ended badly
+   makes the unit forget to start it.
 6. Afterwards "3. Status and log to card", and "2. STOP".
 
 ## Reading the log
@@ -81,6 +91,8 @@ Bluetooth half, `aabt.log`:
 | `did not find the hotspot` | it is switched off |
 | `refused the hotspot's details at once` | the password is wrong |
 
+The car's own Wi-Fi, `wlaa_wifi_tmp.log`: when it was paused and put back.
+
 USB half, `wlaa_tmp.log`:
 
 | Line | Meaning |
@@ -89,6 +101,8 @@ USB half, `wlaa_tmp.log`:
 | `phone connected over the hotspot`, `virtual phone plugged in` | the phone is here |
 | `the unit asks: ...` | the unit looks at the virtual phone |
 | `10 s: N bytes to the phone, M from it` | Android Auto is running |
+| `virtual phone unplugged: the phone went silent` | the phone left the hotspot; it starts again by itself when it is back |
+| `virtual phone unplugged: the unit stopped reading` | the unit's Android Auto ended first |
 | `RESULT: the unit and the phone talked Android Auto` | **step 2b works** |
 | `the unit did not start Android Auto` | the unit saw no phone it wanted |
 

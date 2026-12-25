@@ -20,6 +20,18 @@ script
     label   "3. Status and log to card"
 
 script
+    value   sys 1 0x0100 "/fs/sda0/aabt/wifi_paused.sh"
+    label   "Car's Wi-Fi: paused while a phone is on"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/aabt/wifi_off.sh"
+    label   "Car's Wi-Fi: always off"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/aabt/wifi_normal.sh"
+    label   "Car's Wi-Fi: normal"
+
+script
     value   sys 1 0x0100 "/fs/sda0/aabt/install.sh"
     label   "4. Install (restart after)"
 

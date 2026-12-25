@@ -10,7 +10,13 @@
  * is unplugged.
  *
  * The stock menu never starts a phone it doesn't know yet: it has to be picked
- * by hand once (connectionHandlingNewDeviceNotCarplay). A phone hangs up after
+ * by hand once (connectionHandlingNewDeviceNotCarplay). After that it starts it
+ * by itself, unless a session ended in FAILED_NO_GAL_DEVICE: then the phone is
+ * on its saved blacklist until it is picked by hand again. That happens when the
+ * unit's Android Auto gives up (5 pings without an answer) while the device is
+ * still plugged in. Unplugged before that, it is only "disconnected", as with a
+ * cable, and starts by itself the next time (both seen in the Golf). So a phone
+ * that is gone must be unplugged within 5 s. A phone hangs up after
  * 10 s of silence and calls again, so until the unit has sent something, the
  * device stays plugged in while the phone's connections come and go.
  *
@@ -60,11 +66,19 @@
 #ifndef WLAA_GONE_MS
 #define WLAA_GONE_MS 1500         /* the unit waits 750 ms before it believes a removal */
 #endif
+#ifndef WLAA_SILENT_MS
+#define WLAA_SILENT_MS 4000       /* before the unit gives up (about 5 s, see above); the longest silence survived was 3.0 s */
+#endif
+#ifndef WLAA_STUCK_MS
+#define WLAA_STUCK_MS 1500        /* data waits and the unit does not read: its Android Auto has ended, and is tried again 2 s later */
+#endif
+#define RUNNING_BYTES 100000      /* from the phone: past the greeting, Android Auto really runs */
 #define READY   WLAA_DIR "/wlaa.ready"
 #define SESSION WLAA_DIR "/wlaa.session"
 #define OFF     WLAA_DIR "/wlaa.off"
 #define LOGFILE WLAA_DIR "/wlaa.log"
 #define ACTIVE  WLAA_DIR "/wlaa.active"   /* the time, while Android Auto runs: no new offer to the phone */
+#define PHONE   WLAA_DIR "/wlaa.phone"    /* the time, while a phone is connected: wlaa_wifi reads it */
 #define SOCK_BUF (128 * 1024)     /* the most the unit gives (seen in the hook log) */
 #define SESSION_S 90
 #define LOG_CAP (512 * 1024)
@@ -191,6 +205,13 @@ static int plugged, change_pending;
 static int data_fd = -1;
 static uint32_t stream_gen;         /* +1 for every phone connection */
 static uint32_t out_bytes, in_bytes;
+/* The last read we answered with data. io-usb throws that data away without a
+ * word when the read's timer (the unit's Android Auto: 2 s, counted in ticks
+ * of 1 s) fires at the same moment, and then cancels the read. So the bytes
+ * stay in rx until the unit reads again; a cancel before that puts them back. */
+static void *held_urb;
+static uint32_t held, give_back;
+static uint32_t n_cancelled, n_returned, n_dead;
 static int pipe_closed;
 static uint32_t frame;
 static struct setup cur_setup;
@@ -269,6 +290,12 @@ static uint32_t submit(int is_in, void *urb, uintptr_t phys, uint32_t len, int l
     pthread_mutex_lock(&mx);
     if (!plugged) { pthread_mutex_unlock(&mx); return W_ST_ERROR; }
     x = find(t, urb);
+    if (is_in && !x) {
+        held = 0; held_urb = NULL;          /* the unit reads on: it has the last answer */
+        /* The same buffer again: its older read is over, only nobody told us. */
+        for (i = 0; i < SLOTS; i++)
+            if (t[i].urb && t[i].ready && t[i].st[0].phys == phys) { t[i].urb = NULL; n_dead++; }
+    }
     if (!x) {
         x = find(t, NULL);
         if (!x) { pthread_mutex_unlock(&mx); return W_ST_NOMEM; }
@@ -338,7 +365,7 @@ static void plug(void)
 {
     int i, waiting = 1;
     pthread_mutex_lock(&mx);
-    out_bytes = in_bytes = 0; pipe_closed = 0; setup_logged = 0;
+    out_bytes = in_bytes = 0; held = give_back = 0; held_urb = NULL; n_cancelled = n_returned = n_dead = 0; pipe_closed = 0; setup_logged = 0;
     plugged = 1; change_pending = 1;
     pthread_mutex_unlock(&mx);
     lg("virtual phone plugged in");
@@ -420,6 +447,13 @@ static void *out_thread(void *arg)
 static uint8_t rx[RX_CAP];
 static uint32_t rx_head, rx_len;     /* used by net_thread only */
 
+static void rx_empty(void)           /* another stream: nothing of the old one may follow */
+{
+    pthread_mutex_lock(&mx);
+    rx_head = rx_len = 0; held = give_back = 0; held_urb = NULL;
+    pthread_mutex_unlock(&mx);
+}
+
 /* Hands waiting bytes to the oldest waiting read. Returns 1 if it did. */
 static int serve_in(void)
 {
@@ -428,6 +462,10 @@ static int serve_in(void)
     uint32_t n, off = 0, st = W_ST_OK;
     int i;
     pthread_mutex_lock(&mx);
+    if (give_back) {
+        rx_head = (rx_head + RX_CAP - give_back) % RX_CAP; rx_len += give_back; in_bytes -= give_back;
+        give_back = 0; n_returned++;
+    }
     x = oldest(in_x);
     if (!x || !rx_len) { pthread_mutex_unlock(&mx); return 0; }
     n = rx_len < x->total ? rx_len : x->total;
@@ -443,6 +481,7 @@ static int serve_in(void)
         rx_head = (rx_head + k) % RX_CAP; rx_len -= k; off += k;
     }
     in_bytes += off;
+    held = off; held_urb = x->urb;
     urb = take(x);
     pthread_mutex_unlock(&mx);
     finish(urb, st == W_ST_OK ? n : 0, st);
@@ -541,11 +580,11 @@ static int accept_phone(int s)
     return fd;
 }
 
-static void write_active(void)
+static void write_time(const char *file)
 {
     char b[32];
     int n = snprintf(b, sizeof b, "%ld\n", (long)(now_ms() / 1000));
-    int fd = open(ACTIVE, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    int fd = open(file, O_WRONLY | O_CREAT | O_TRUNC, 0644);
     if (fd < 0) return;
     if (write(fd, b, n) < 0) { /* the phone may then be offered a second connection */ }
     close(fd);
@@ -570,8 +609,10 @@ static int serve_phone(int fd, int s, int *started)
     socklen_t blen = sizeof got;
     const char *why = NULL, *lost;
     int next = -1, closed, calls = 1;
+    int64_t read_ok = since, phone_beat = 0, unread = 0;
+    uint32_t keep, was_in = 0, cancelled, returned, dead;
     uint32_t outb, inb, last_out = 0, last_in = 0;
-    rx_head = rx_len = 0;
+    rx_empty();
     set_stream(fd);
     getsockopt(fd, SOL_SOCKET, SO_RCVBUF, &got, &blen);
     lg("phone connected over the hotspot (receive buffer %d)", got);
@@ -580,6 +621,8 @@ static int serve_phone(int fd, int s, int *started)
         struct pollfd p[2];
         lost = NULL;
         while (serve_in()) { }
+        pthread_mutex_lock(&mx); keep = held + give_back; pthread_mutex_unlock(&mx);   /* only serve_in raises it */
+        if (now_ms() - phone_beat >= 1000) { phone_beat = now_ms(); write_time(PHONE); }
         p[0].fd = s; p[0].events = POLLIN; p[0].revents = 0;
         p[1].fd = fd; p[1].events = POLLIN; p[1].revents = 0;
         /* Bytes are waiting for the unit to read: look again soon. */
@@ -592,10 +635,10 @@ static int serve_phone(int fd, int s, int *started)
             if (!oldest(in_x)) pthread_cond_timedwait(&cv, &mx, &t);
             pthread_mutex_unlock(&mx);
         }
-        if (poll(p, fd >= 0 && rx_len < RX_CAP ? 2 : 1, rx_len ? 0 : 200) < 0 && errno != EINTR) why = "poll failed";
-        if (fd >= 0 && p[1].revents) {
+        if (poll(p, fd >= 0 && rx_len + keep < RX_CAP ? 2 : 1, rx_len ? 0 : 200) < 0 && errno != EINTR) why = "poll failed";
+        if (fd >= 0 && p[1].revents && rx_len + keep < RX_CAP) {
             uint32_t tail = (rx_head + rx_len) % RX_CAP;
-            uint32_t room = RX_CAP - rx_len, k = RX_CAP - tail < room ? RX_CAP - tail : room;
+            uint32_t room = RX_CAP - rx_len - keep, k = RX_CAP - tail < room ? RX_CAP - tail : room;
             ssize_t n = recv(fd, rx + tail, k, 0);
             if (n > 0) {
                 rx_len += (uint32_t)n;
@@ -606,7 +649,7 @@ static int serve_phone(int fd, int s, int *started)
                     int run;
                     beat = last_rx;
                     pthread_mutex_lock(&mx); run = out_bytes > 0; pthread_mutex_unlock(&mx);
-                    if (run) write_active();
+                    if (run) write_time(ACTIVE);
                 }
             }
             else if (n == 0) lost = "the phone ended the connection";
@@ -615,29 +658,39 @@ static int serve_phone(int fd, int s, int *started)
         if (p[0].revents && (next = accept_phone(s)) >= 0) lost = "the phone connected again";
         pthread_mutex_lock(&mx);
         outb = out_bytes; inb = in_bytes; closed = pipe_closed;
+        cancelled = n_cancelled; returned = n_returned; dead = n_dead;
         pthread_mutex_unlock(&mx);
         if (lost && outb) why = lost;
         else if (lost) {                       /* not started yet: keep the device, change the stream */
             set_stream(-1);
             if (fd >= 0) close_stream(fd);
             fd = next; next = -1;
-            rx_head = rx_len = 0;
+            rx_empty();
             if (fd < 0) away = now_ms();
             else {
-                set_stream(fd);
+                set_stream(fd); last_rx = now_ms();
                 if (++calls <= 3 || calls % 10 == 0)
                     lg("the phone called again (%d): still waiting for the unit to start Android Auto", calls);
             }
         }
         if (fd < 0 && now_ms() - away > WLAA_AWAY_MS) why = "the phone went away before Android Auto started";
+        if (outb && rx_len && now_ms() - read_ok > unread) unread = now_ms() - read_ok;
+        if (inb != was_in || !rx_len) { was_in = inb; read_ok = now_ms(); }
+        if (outb && inb > RUNNING_BYTES && !why) {
+            if (now_ms() - read_ok > WLAA_STUCK_MS) why = "the unit stopped reading";
+            else if (!rx_len && now_ms() - last_rx > WLAA_SILENT_MS) why = "the phone went silent";
+        }
         if (closed) why = "the unit ended Android Auto";
         if (!outb && now_ms() - since > WLAA_START_MS) why = "the unit did not start Android Auto";
         if (access(OFF, F_OK) == 0) why = "switched off";
         if (now_ms() - report >= 10000) {
-            lg("10 s: %lu bytes to the phone, %lu from it, %lu waiting; longest silence %ld ms, %d over 250 ms",
+            lg("10 s: %lu bytes to the phone, %lu from it, %lu waiting; longest silence %ld ms, %d over 250 ms; longest without a read %ld ms",
                (unsigned long)(outb - last_out), (unsigned long)(inb - last_in), (unsigned long)rx_len,
-               (long)worst, stalls);
-            worst = 0; stalls = 0;
+               (long)worst, stalls, (long)unread);
+            if (cancelled || returned || dead)
+                lg("reads given up by the unit so far: %lu; data put back: %lu; forgotten reads: %lu",
+                   (unsigned long)cancelled, (unsigned long)returned, (unsigned long)dead);
+            worst = 0; stalls = 0; unread = 0;
             last_out = outb; last_in = inb; report = now_ms();
         }
     }
@@ -715,7 +768,7 @@ static uint32_t hc_init(struct w_hc *hc, uint32_t flags, char *args)
     up = 1;
     read_options(args);
     unlink(READY);
-    lg("devu-wlaa step 2b (%s %s)", __DATE__, __TIME__);
+    lg("devu-wlaa step 3 (%s %s)", __DATE__, __TIME__);
     if (!start_thread(out_thread) || !start_thread(net_thread)) lg("thread not started");
     return 0;
 }
@@ -851,8 +904,9 @@ static uint32_t transfer_abort(struct w_hc *hc, void *urb, void *ed)
     pthread_mutex_lock(&mx);
     x = find(in_x, urb);
     if (!x) x = find(out_x, urb);
-    if (x) { data = x->data; x->data = NULL; mine = take(x); }
-    else do {                            /* being handed back by another thread: let it finish first */
+    if (x) { if (x >= in_x && x < in_x + SLOTS) n_cancelled++; data = x->data; x->data = NULL; mine = take(x); }
+    else if (urb == held_urb && held) { give_back = held; held = 0; held_urb = NULL; pthread_cond_broadcast(&cv); }
+    if (!x) do {                            /* being handed back by another thread: let it finish first */
         busy = 0;
         for (i = 0; i < sizeof handing / sizeof handing[0]; i++)
             if (handing[i].urb == urb && !pthread_equal(handing[i].who, pthread_self())) busy = 1;

@@ -11,6 +11,7 @@ steps 2a and 2b work on the Golf (`MHI2_ER_VWG13_P4521`), the only car tested.
 | Virtual USB phone | `wlaa_usb.c`, `wlaa_ddk.h` | no; network name and port come as mount options |
 | Facts of a train | `card/units/<train>.conf` | **yes**, one small file |
 | Install, start, stop, status, uninstall | `card/*.sh` | no; they read the unit's `.conf` |
+| The car's own Wi-Fi paused or off | `wlaa_wifi.c` | no; its network name is `STA_IF` in the `.conf` |
 | Hotspot password, asked once and checked | `set_key.sh` | no (still needs a way without a computer) |
 
 Why a virtual USB phone: the unit's own Android Auto and our cluster map hook
@@ -20,7 +21,7 @@ see a cable, so nothing in them should need changing for any train.
 
 1. Get its `btstack` (`/eso/bin/apps/btstack` in `app.img`) and `/sbin/io-usb` (stage 2). Never commit them.
 2. `python3 -I tools/btstack_find.py <P4521 btstack> <new btstack>` prints the `btstacks.h` entry.
-3. Write `card/units/<train>.conf`: both file sizes, `USB_NODE`, `AP_IF`, `AP_PORT`.
+3. Write `card/units/<train>.conf`: both file sizes, `USB_NODE`, `AP_IF`, `AP_PORT`, and `STA_IF` (the client's name under `/var/run/wpa_supplicant`).
 4. Check on that unit, read only:
    - `smartphone_integrator.json` lists `USB_NODE` under `usb.stacks`;
    - the hotspot's address is on `AP_IF`, and `/tmp/uaputl.cfg` has `SSID`, `PSK` and `AP_MAC`;
@@ -51,6 +52,16 @@ see a cable, so nothing in them should need changing for any train.
 - Switching the hotspot on dropped the car's own connection to another Wi-Fi; both can run together afterwards.
 - The stock menu never starts a phone it doesn't know: it has to be picked by hand once, then it is remembered by
   the serial number (keep `WLAA0001` the same). So the virtual phone stays plugged in while the phone calls again.
+- **Starting by itself is the stock menu's own work, and it needs a clean unplug.** The unit's Android Auto gives up
+  after 5 unanswered pings (`PING_TIMEOUT_OCCURRED`, about 5 s). If the virtual phone is still plugged in then, the unit
+  tries again, ends in `FAILED_NO_GAL_DEVICE`, and the menu puts the phone on a saved blacklist: no more starting by
+  itself until it is picked by hand. Unplugged before that it is `DISCONNECTED`, as with a cable, and started by itself
+  within a second of coming back (run 7, 2026-12-24). So the driver unplugs after 4 s of silence; the longest silence a
+  session survived was 3.0 s. No Java needed. The new limit itself is not car-tested yet.
+- One radio for the hotspot and the car's own client: 53 sound gaps in 33 min with the client searching, 6 in 55 min
+  without. When the client joined a network the hotspot restarted. `wlaa_wifi` stops the search during a session.
+- The unit's USB system can drop an answer when its 2 s read timer has already run out, and cancels the read
+  afterwards. The driver puts those bytes back; before, the stream was damaged.
 - After a restart with the volume knob the unit had forgotten the phone each time, so it had to be picked again.
   A normal switch-off isn't tested yet.
 - Ask for the 128 KB receive buffer: before it the owner called the picture very laggy, with it okay. The car being on
@@ -81,5 +92,5 @@ Only for units whose own CarPlay is already active. Nothing here unlocks it.
 
 - Switches in the green menu and the settings page, Android Auto and CarPlay as equals, both off by default.
 - The password asked on the unit itself, not from a computer.
-- Starting by itself after a restart, with a guard: if the unit restarted during the last start, stay off.
+- The START step by itself after a restart, with a guard: if the unit restarted during the last start, stay off.
 - Cable and wireless in turn, a phone that isn't the usual one, and Bluetooth calls during Android Auto.

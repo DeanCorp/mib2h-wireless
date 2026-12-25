@@ -32,6 +32,9 @@ trap finish EXIT
 say "=== aabt uninstall"
 if [ -z "$BTSTACK_SIZE" ]; then say "Not a supported unit. Nothing changed."; exit 1; fi
 if [ -f /tmp/wlaa.loaded ]; then : > /tmp/wlaa.off; fi
+if [ -f /tmp/wlaa.wifi_helper ]; then    # it puts the car's own Wi-Fi back, then ends
+    echo end > /tmp/wlaa.wifi_mode; sleep 4; rm -f /tmp/wlaa.wifi_helper
+fi
 SZ=`wc -c < "$B" 2>/dev/null | sed 's/ //g'`
 SRC=
 if [ "$SZ" = "$BTSTACK_SIZE" ]; then say "btstack is already the factory program."

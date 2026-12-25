@@ -8,6 +8,7 @@ cd "$ROOT"
 cc -Wall -Wextra -o build/aabt_host_test experiments/wireless_direct/aabt_host_test.c -lpthread
 build/aabt_host_test; rm -f /tmp/aabt.log
 bash experiments/wireless_direct/wlaa_test.sh build/wlaa_test & HOST=$!    # beside the cross build
+python3 -I experiments/wireless_direct/wlaa_wifi_test.py & WIFI=$!
 sh tools/docker_image.sh qnx65-armv7-toolchain:8.5
 docker run --rm --platform=linux/amd64 -v "$ROOT":/work -w /work qnx65-armv7-toolchain:8.5 bash -c '
   export PATH=/opt/qnx650/host/linux/x86/usr/bin:$PATH QNX_HOST=/opt/qnx650/host/linux/x86 QNX_TARGET=/opt/qnx650/target/qnx6
@@ -18,15 +19,17 @@ docker run --rm --platform=linux/amd64 -v "$ROOT":/work -w /work qnx65-armv7-too
   $P-gcc -std=gnu11 -c $E/wlaa_ddk_check.c -o /dev/null
   $P-gcc -O2 -Wall -Wextra -Werror -shared -fPIC -fvisibility=hidden $E/wlaa_usb.c \
       -Wl,--exclude-libs,ALL -lsocket -o build/aabt/devu-wlaa.so
-  $P-strip --strip-debug build/aabt/libaabt_probe.so build/aabt/devu-wlaa.so
+  $P-gcc -O2 -Wall -Wextra -Werror $E/wlaa_wifi.c -lsocket -o build/aabt/wlaa_wifi
+  $P-strip --strip-debug build/aabt/libaabt_probe.so build/aabt/devu-wlaa.so build/aabt/wlaa_wifi
+  echo "wlaa_wifi needs:" `$P-readelf -d build/aabt/wlaa_wifi | sed -n "s/.*NEEDED.*\[\(.*\)\]/\1/p"`
   for f in libaabt_probe devu-wlaa; do echo "$f needs:" `$P-readelf -d build/aabt/$f.so | sed -n "s/.*NEEDED.*\[\(.*\)\]/\1/p"`; done
   echo "exports:" `$P-nm -D --defined-only build/aabt/devu-wlaa.so | sed "s/.* //"`
   $P-nm -D --undefined-only build/aabt/devu-wlaa.so | sed "s/.* //" > build/aabt/devu-wlaa.undef'
-wait $HOST
+wait $HOST; wait $WIFI
 OUT=dist/aabt-step2b; rm -rf "$OUT"; mkdir -p "$OUT/aabt"
 mkdir -p "$OUT/aabt/GEM"
 cp -R experiments/wireless_direct/card/. "$OUT/aabt/"; mv "$OUT/aabt/aabt.esd" "$OUT/aabt/GEM/aabt.esd"
-cp "$OUT/aabt/GEM/aabt.esd" scripts/lib_app_mount.sh build/aabt/libaabt_probe.so build/aabt/devu-wlaa.so "$OUT/aabt/"
+cp "$OUT/aabt/GEM/aabt.esd" scripts/lib_app_mount.sh build/aabt/libaabt_probe.so build/aabt/devu-wlaa.so build/aabt/wlaa_wifi "$OUT/aabt/"
 cp experiments/wireless_direct/README.md "$OUT/aabt/README.md"
 M="$OUT/aabt/to uninstall, move this file up one folder"; mkdir -p "$M"
 printf 'While UNINSTALL.txt is in the aabt folder, the update from this card\r\nREMOVES the Bluetooth test. Move it back here afterwards.\r\n' > "$M/UNINSTALL.txt"

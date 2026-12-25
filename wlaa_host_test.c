@@ -10,6 +10,8 @@
 #define WLAA_START_MS 900
 #define WLAA_AWAY_MS 300
 #define WLAA_GONE_MS 60
+#define WLAA_SILENT_MS 1500
+#define WLAA_STUCK_MS 1000
 #include "wlaa_usb.c"
 #include <assert.h>
 static int peer_good = 1;
@@ -98,6 +100,46 @@ static void *writer(void *arg)
     }
     return NULL;
 }
+/* io-usb as read in the unit's own program: a read whose timer has fired is
+ * answered to nobody, and cancelled right after; the unit then reads again into
+ * the same buffer. Every byte must still arrive once and in order. */
+static void *sender(void *arg)
+{
+    int fd = *(int *)arg; uint32_t off = 0, i; uint8_t b[3000];
+    while (off < TOTAL / 4) {
+        uint32_t n = 1 + (off * 13) % sizeof b; if (n > TOTAL / 4 - off) n = TOTAL / 4 - off;
+        for (i = 0; i < n; i++) b[i] = pat(off + i);
+        if (send(fd, b, n, 0) != (ssize_t)n) return NULL;
+        off += n; if (off % 5 == 0) nap(1);
+    }
+    return NULL;
+}
+static void lost_reads(int fd)
+{
+    static uint8_t r[16384]; static struct urb pool[4]; pthread_t t; uint32_t off = 0, k, round = 0; int late = 0, early = 0;
+    pthread_create(&t, NULL, sender, &fd);
+    while (off < TOTAL / 4) {
+        struct urb *u = &pool[round & 3];
+        urb_new(u); BULK->transfer(&hc, u, ed_in, r, sizeof r, W_LAST);
+        if (round++ % 3 == 1) {
+            if (round % 2) nap(1);
+            else assert(wait_done(u, 8000));
+            if (is_done(u) && u->st == 0) late++; else early++;
+            BULK->abort(&hc, u, ed_in); assert(wait_done(u, 1000));      /* the timer: whatever came is thrown away */
+            continue;
+        }
+        assert(wait_done(u, 8000) && u->st == 0 && u->alen > 0);
+        for (k = 0; k < u->alen; k++) assert(r[k] == pat(off + k));
+        off += u->alen;
+    }
+    pthread_join(t, NULL);
+    assert(off == TOTAL / 4 && late > 20);
+    /* the read the unit forgot without telling us: the same buffer comes again */
+    urb_new(&pool[0]); BULK->transfer(&hc, &pool[0], ed_in, r, 64, W_LAST);
+    urb_new(&pool[1]); BULK->transfer(&hc, &pool[1], ed_in, r, 64, W_LAST);
+    assert(send(fd, "once", 4, 0) == 4 && wait_done(&pool[1], 1000) && pool[1].alen == 4 && !memcmp(r, "once", 4) && !is_done(&pool[0]));
+    printf("lost reads: %d after the answer, %d before it\n", late, early);
+}
 int main(void)
 {
     uint8_t b[4096]; struct urb u, v, w; int fd, fd2, i; pthread_t t1, t2; uint32_t off, changed;
@@ -133,7 +175,7 @@ int main(void)
     /* cancel: exactly one answer; a full table is refused; closing the pipe answers the rest */
     urb_new(&u); BULK->transfer(&hc, &u, ed_in, b, 64, W_LAST); BULK->abort(&hc, &u, ed_in); assert(u.done && u.st == W_ST_ERROR);
     BULK->abort(&hc, &u, ed_in);
-    { struct urb m[SLOTS + 1]; for (i = 0; i <= SLOTS; i++) { urb_new(&m[i]); BULK->transfer(&hc, &m[i], ed_in, b, 64, W_LAST); }
+    { struct urb m[SLOTS + 1]; for (i = 0; i <= SLOTS; i++) { urb_new(&m[i]); BULK->transfer(&hc, &m[i], ed_in, b + i * 64, 64, W_LAST); }
       assert(m[SLOTS].done && m[SLOTS].st == W_ST_NOMEM); BULK->disable(&hc, ed_in); for (i = 0; i < SLOTS; i++) assert(m[i].done && m[i].st == W_ST_ERROR); }
     urb_new(&u); BULK->transfer(&hc, &u, ed_out, b, 8, W_SG_LIST | W_LAST); assert(u.done && u.st == W_ST_ERROR);
     urb_new(&u); BULK->transfer(&hc, &u, ed_out, b, 0, W_LAST); assert(wait_done(&u, 1000) && u.st == 0);
@@ -183,7 +225,21 @@ int main(void)
         while (recv(fd, b + 2000, 2000, MSG_DONTWAIT) > 0) { }
     }
     assert(i == 3000 && doubles == 0);
+    urb_new(&u); BULK->transfer(&hc, &u, ed_in, b, 64, W_LAST); assert(wait_done(&u, 1000) && u.st == 0);   /* a session that ran */
+    urb_new(&u); BULK->transfer(&hc, &u, ed_in, b, 64, W_LAST);
     close(fd); assert(wait_present(0, 2000));
+    /* reads given up by the unit: no byte lost, none twice */
+    session(0); fd = phone(); assert(wait_present(1, 2000));
+    urb_new(&w); BULK->transfer(&hc, &w, ed_out, b, 4, W_LAST); assert(wait_done(&w, 1000)); lost_reads(fd);
+    /* running, then the phone goes silent (hotspot gone, no goodbye): the device goes before the phone is back */
+    urb_new(&w); BULK->transfer(&hc, &w, ed_out, b, 4, W_LAST); assert(wait_done(&w, 1000));
+    assert(access(PHONE, F_OK) == 0 && wait_present(0, 4000) && log_has("the phone went silent")); close(fd);
+    /* running, then the unit's Android Auto dies without closing the pipe */
+    session(0); fd = phone(); assert(wait_present(1, 2000));
+    urb_new(&w); BULK->transfer(&hc, &w, ed_out, b, 4, W_LAST); assert(wait_done(&w, 1000));
+    { static uint8_t big[RUNNING_BYTES * 2]; pthread_t t; (void)t; assert(send(fd, big, sizeof big, 0) == (ssize_t)sizeof big);
+      for (off = 0; off <= RUNNING_BYTES; off += u.alen) { urb_new(&u); BULK->transfer(&hc, &u, ed_in, big, 16384, W_LAST); assert(wait_done(&u, 1000) && u.st == 0); } }
+    assert(wait_present(0, 4000) && log_has("the unit stopped reading")); close(fd);
     /* a phone that goes away before the start: the device goes too, and a write is answered */
     session(0); fd = phone(); assert(wait_present(1, 2000)); nap(250); close(fd); nap(100);
     urb_new(&w); BULK->transfer(&hc, &w, ed_out, b, 4, W_LAST);

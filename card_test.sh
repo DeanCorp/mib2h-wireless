@@ -31,11 +31,13 @@ X
 chmod 755 /bin/mount
 rm -f /bin/df; { echo '#!/bin/sh'; echo 'echo "/dev/mnand0t177 1404880 912191 `cat /tmp/sim_free 2>/dev/null || echo 492689` 65% /mnt/app/"'; } > /bin/df; chmod 755 /bin/df
 
+# the Wi-Fi helper is an ARM program: a stand-in takes its place
+helper() { { echo '#!/bin/sh'; echo 'echo "$*" >> /tmp/wlaa_helper'; } > $D/wlaa_wifi; }
 unit; ready
 is /tmp/s1 && grep -q AABT_MENU_OK $D/update_result.txt && ok || { bad "update adds the menu screen only"; cat $D/update_result.txt; }
 [ -f $CARD/_Swdlautorun.txt ] && [ ! -f $CARD/Swdlautorun.txt ] && ok || bad "autorun off"
 for f in `sed -n 's|.*"/fs/sda0/\(aabt/[^"]*\)".*|\1|p' $E`; do [ -f $CARD/$f ] && ok || bad "menu names $f"; done
-sh $D/install.sh > /tmp/out 2>&1; [ $? -eq 0 ] && grep -q '^Installed' /tmp/out && ok || { bad install; cat /tmp/out; }
+helper; sh $D/install.sh > /tmp/out 2>&1; [ $? -eq 0 ] && grep -q '^Installed' /tmp/out && ok || { bad install; cat /tmp/out; }
 $T/cmp -s $B $D/btstack_wrapper.sh && $T/cmp -s /mnt/app/eso/aabt/libaabt_probe.so $D/libaabt_probe.so && ok || bad "wrapper and library in place"
 $T/cmp -s $B.aabt-factory $D/backup/btstack && ok || bad "factory copy and card backup"
 $B -x 1 > /tmp/o1 2>/dev/null; $B -x 1 > /tmp/o2 2>/dev/null
@@ -57,6 +59,12 @@ sh $D/status.sh > /tmp/out 2>&1; grep -q 'wireless: stopped' /tmp/out && ok || b
 st; grep -q 'On again' /tmp/out && [ ! -f /tmp/wlaa.off ] && [ `wc -l < /tmp/mnt_args` -eq 1 ] && ok || bad "start after stop"
 echo "RESULT: stopped until the next restart" > /tmp/wlaa.log; st; [ $? -ne 0 ] && ok || bad "start after three failures"
 is /tmp/s2 && ok || bad "start and stop leave the unit's files alone"
+sleep 1; [ "`cat /tmp/wlaa_helper`" = mlan0 ] && [ "`cat /tmp/wlaa.wifi_mode`" = paused ] && ok || bad "Wi-Fi helper started once, paused"
+sh $D/wifi_off.sh > /tmp/out 2>&1; [ $? -eq 0 ] && grep -q 'from now on' /tmp/out && [ "`cat /tmp/wlaa.wifi_mode`" = off ] && [ "`cat $A/wifi_mode`" = off ] && ok || bad "Wi-Fi mode at once"
+rm -f /tmp/wlaa* /tmp/devu-wlaa.so; sh $D/wifi_normal.sh > /tmp/out 2>&1; grep -q 'next START' /tmp/out && [ ! -f /tmp/wlaa.wifi_mode ] && ok || bad "Wi-Fi mode before the start"
+st; [ "`cat /tmp/wlaa.wifi_mode`" = normal ] && ok || bad "Wi-Fi mode kept"
+sh $D/wifi_mode.sh nonsense > /dev/null 2>&1; [ $? -ne 0 ] && [ "`cat $A/wifi_mode`" = normal ] && ok || bad "Wi-Fi mode refused"
+sh $D/status.sh > /tmp/out 2>&1; grep -q 'own Wi-Fi: normal' /tmp/out && ok || bad "status Wi-Fi"
 rm -f /tmp/wlaa* /tmp/devu-wlaa.so
 sh $D/install.sh > /tmp/out 2>&1; [ $? -eq 0 ] && $T/cmp -s $B.aabt-factory $D/backup/btstack && ok || bad "install twice"
 sh $D/uninstall.sh > /tmp/out 2>&1; [ $? -eq 0 ] && is /tmp/s0 && ok || { bad "uninstall gives back the unit as it was"; cat /tmp/out; }
@@ -76,10 +84,11 @@ unit; echo "Current train = 'MHI2_ER_VWG11_K3342'" > /net/rcc/dev/shmem/version.
 unit; echo x >> $B; snap > /tmp/s1; no "other btstack"
 unit; rm $D/libaabt_probe.so; no "missing library"
 unit; rm $D/devu-wlaa.so; no "missing driver"
+unit; rm $D/wlaa_wifi; no "missing Wi-Fi helper"
 unit; echo 1000 > /tmp/sim_free; no "no room"
 mv /bin/cp /bin/cp.sim
 fakecp() { { echo '#!/bin/sh'; echo 'for a; do l=$a; done'; echo "case \"\$l\" in $1) echo x > \"\$l\"; exit 1 ;; esac"; echo 'exec /bin/cp.sim "$@"'; } > /bin/cp; chmod 755 /bin/cp; }
-for c in '*/backup/btstack' '*.aabt-factory.new' '*/unit.conf.new' '*/devu-wlaa.so.new' '*/libaabt_probe.so.new' '*.aabt-new'; do
+for c in '*/backup/btstack' '*.aabt-factory.new' '*/unit.conf.new' '*/devu-wlaa.so.new' '*/wlaa_wifi.new' '*/libaabt_probe.so.new' '*.aabt-new'; do
     /bin/cp.sim /bin/cp.sim /bin/cp; unit; fakecp "$c"; no "copy fails: $c"; done
 echo "aabt card: $PASS passed, $FAIL failed"
 [ $FAIL = 0 ]
