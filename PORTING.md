@@ -89,6 +89,18 @@ see a cable, so nothing in them should need changing for any train.
   values only, after checking them against the running hotspot, and read the block back. `connectionmanager` reads it at
   its start, so a restart is needed. Not car-tested: does it write its old one over ours at switch-off?
   At once, without a restart, would be `DSIWLAN.setProfile` from Java, as the VW menu does.
+- **Channel** (read in the Golf's `connectionmanager`, `P4521`, 2026-12-25; not tried in a car): entry **3** of `1062713629`
+  (0x3F57B91D), a whole number: 0 = automatic, 1-11 (the unit allows up to 13 in most countries). The engineering screen
+  "WLAN Adaptation" has a slider for it. `connectionmanager` watches it: a new value rewrites `/tmp/uaputl.cfg` and restarts the
+  hotspot at once, so a connected phone drops and must come back. No unit restart. Nothing stored = 11.
+  - The hotspot is always **40 MHz wide**, about half of the 2.4 GHz band or more: channels 1-6 take the one 4 above as well, 7-13 the
+    one 4 below (`Channel=11,4` in the Golf). Automatic picks from 1, 6 and 11. No stored entry for 20 MHz; `sys_cfg_channel N 0`
+    would do it, but `connectionmanager` writes 40 MHz again at the next hotspot start.
+  - One radio: when the car's own Wi-Fi joins a network, the hotspot has to follow that network's channel. A chosen channel
+    is only sure to hold with the car's Wi-Fi paused or off.
+  - Entry 4 is the transmit power in dBm (9 in the Golf). Leave it alone.
+- **First connection:** if the phone knew the car before, forget the car in Bluetooth, in Android Auto and the saved hotspot,
+  then pair again. The owner needed it on the Golf; congobg's guide asks for it from everybody.
 - **Nothing stored:** `connectionmanager` makes a hotspot itself: WPA2, name visible, channel 11, 12 random characters.
 - Never write entry **38** ("Set simple password"): it sets one password that is the same in every car.
 - **Open (Golf, 2026-12-25):** hotspot switched on by us 26 s after power-up, driver loaded in the same second: the phone
