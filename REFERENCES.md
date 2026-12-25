@@ -31,7 +31,22 @@ can crash `btstack` (B-17); a leftover wireless `dio_manager` blocks the next se
 its own `mdnsd` start (finding 28); the factory receiver works over Wi-Fi with both its firmwares.
 
 Its successor, [congobg/Audi_WiFi_SmartPhone_AltScreen](https://github.com/congobg/Audi_WiFi_SmartPhone_AltScreen),
-says it covers MHI2 (our kind of unit) as well, with wireless CarPlay **and** Android Auto. It has no licence: ideas only.
+covers MHI2 (our kind of unit) as well, with wireless CarPlay **and** Android Auto. Read again 2026-12-25 (v5.8.2, docs and
+issues only, packs not opened): the source is **not published**, and `docs/LICENSE` is PolyForm Noncommercial, which doesn't
+mix with our GPL-3.0. Ideas only, no code or files from it. Audi only (A3, A4/A5/Q5/Q7, Q2), no VW. What it tells us:
+
+- Android Auto over the car's 2.4 GHz with the cluster map at 1280x720 is used in cars on MHI2 (A3 `P5089`). Its author holds
+  the map at 30 frames/s and expects no more from 2.4 GHz; map plus music lags where there is much other Wi-Fi.
+- It sets the hotspot to a **20 MHz** channel, and replaces the unit's Wi-Fi driver. We do neither. Check which width our unit
+  uses before thinking about it.
+- After the first install every phone must forget the car, in Bluetooth **and** in Android Auto, then pair again: phones
+  remember the car's old Bluetooth records. A hotspot joined by hand must be forgotten as well.
+- Settings worth having for both phones: which phone goes first (default phone only / first / all), cable plugged in during a
+  wireless session (move to the cable / stay on Wi-Fi), hide the car's "data service not available" note while only phones
+  are on the hotspot, copy logs without private data.
+- Still open there: plugging in a cable during wireless Android Auto can end the session (its issue 20). Test ours for it.
+- It warns against installing beside other mods (`lsd.sh`, start-up, Wi-Fi driver): never on one unit together with ours.
+- Its software Apple identity: not for us. We use the unit's own Apple chip, on units whose CarPlay is already active.
 
 ## CarPlay (the next goal after Android Auto)
 
