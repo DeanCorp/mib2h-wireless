@@ -234,37 +234,15 @@ static int keep(const char *pw)
     return ok;
 }
 
-#define BLOCK 8192              /* the largest stored block we handle */
-
-/* The bytes of the tool's "00000000:  41 42 ..." lines; -1: too many. */
-static int block_bytes(char *dump, uint8_t *b)
-{
-    size_t n = 0;
-    char *line, *save = NULL;
-    for (line = strtok_r(dump, "\r\n", &save); line; line = strtok_r(NULL, "\r\n", &save)) {
-        char *q = strchr(line, ':'), *e;
-        q = q ? q + 1 : line;
-        for (;;) {
-            char two[3];
-            unsigned long v;
-            while (*q == ' ') q++;
-            if (!q[0] || !q[1] || (q[2] && q[2] != ' ')) break;
-            two[0] = q[0]; two[1] = q[1]; two[2] = 0;
-            v = strtoul(two, &e, 16);
-            if (*e) break;
-            if (n >= BLOCK) return -1;
-            b[n++] = (uint8_t)v;
-            q += 2;
-        }
-    }
-    return (int)n;
-}
+/* Stored as text, not as a blob: asked for as a blob the unit gives nothing
+ * (Golf, 2026-12-25). */
+#define STORED "s:1062713629:2"
+#define BLOCK 16384             /* the largest stored text we handle */
 
 /* Every readable run in a stored block, split at quotes. */
-static int from_block(char *dump, const struct wlaa_ap *a, char *pw)
+static int from_block(const char *b, const struct wlaa_ap *a, char *pw)
 {
-    static uint8_t b[BLOCK];
-    int n = block_bytes(dump, b), i, tries = 0, hit = 0;
+    int n = (int)strlen(b), i, tries = 0, hit = 0;
     size_t l = 0;
     char run[65];
     for (i = 0; i <= n && !hit && tries < 64; i++) {
@@ -275,13 +253,13 @@ static int from_block(char *dump, const struct wlaa_ap *a, char *pw)
         }
         l = 0;
     }
-    memset(b, 0, sizeof b); memset(run, 0, sizeof run);
+    memset(run, 0, sizeof run);
     return hit;
 }
 
 static int find_password(void)
 {
-    static char b[BLOCK * 4];
+    static char b[BLOCK + 2];
     struct wlaa_ap a;
     char pw[65] = "", had[80] = "";
     const char *from = NULL;
@@ -298,7 +276,7 @@ static int find_password(void)
         if (fits(b, &a)) { strcpy(pw, b); from = "the unit's current password"; }
         else lg("the unit's current password (%d characters) does not belong to the running hotspot", (int)strlen(b));
     } else lg("the unit did not answer for its current password");
-    if (!from && (n = pc("b:1062713629:2", NULL, b, sizeof b)) > 0 && from_block(b, &a, pw)) from = "the unit's stored hotspot";
+    if (!from && (n = pc(STORED, NULL, b, sizeof b)) > 0 && from_block(b, &a, pw)) from = "the unit's stored hotspot";
     if (!from && (f = fopen(HAND_PASSWORD, "r")) != NULL) {
         if (!fgets(b, sizeof b, f)) b[0] = 0;
         fclose(f);
@@ -312,7 +290,6 @@ static int find_password(void)
 }
 
 /* ---- the stored hotspot: a new name and password -------------------------- */
-#define STORED "b:1062713629:2"
 struct span { int a, b; };      /* text from a up to b */
 
 static int blanks(const char *s, int n, int i) { while (i < n && strchr(" \t\r\n", s[i]) && s[i]) i++; return i; }
@@ -384,23 +361,16 @@ static int quoted(const char *in, char *out)        /* out: 2 * strlen + 3 */
     return l;
 }
 
-static int read_stored(char *b)                     /* BLOCK bytes; the length, or -1 */
+static int read_stored(char *b)                     /* BLOCK + 2 bytes; the length, or -1 */
 {
-    static char dump[BLOCK * 4];
-    int n = pc(STORED, NULL, dump, sizeof dump);
-    n = n > 0 ? block_bytes(dump, (uint8_t *)b) : -1;
-    memset(dump, 0, sizeof dump);
+    int n = pc(STORED, NULL, b, BLOCK + 2);
+    if (n > 0 && b[n - 1] == '\n') b[--n] = 0;       /* the tool's own line end */
     return n > 0 ? n : -1;
 }
-static int write_stored(const char *b, int n)
+static int write_stored(const char *b)
 {
-    static char hex[BLOCK * 2 + 1];
     char out[256];
-    int i, r;
-    for (i = 0; i < n; i++) sprintf(hex + 2 * i, "%02X", (uint8_t)b[i]);
-    r = pc(STORED, hex, out, sizeof out);
-    memset(hex, 0, sizeof hex);
-    return r;
+    return pc(STORED, b, out, sizeof out);
 }
 
 /* The name and password of the stored hotspot and where they are; they must be the running one's. */
@@ -409,8 +379,11 @@ static int stored_hotspot(const char *b, int n, char *name, char *pw, struct spa
     struct wlaa_ap a;
     struct span ap, kn;
     char key[8] = "Key0";
-    int at = b[0] == '{' ? 0 : 3, ok;
-    if (at && (n < 4 || b[0] != 0 || ((uint8_t)b[1] << 8 | (uint8_t)b[2]) != n - 3 || b[3] != '{')) { lg("stored hotspot: not a form we know (%d bytes)", n); return 0; }
+    int at = blanks(b, n, 0), ok, i;
+    if (at >= n || b[at] != '{') { lg("stored hotspot: not a form we know (%d characters)", n); return 0; }
+    /* The tool may show a letter it can't write as "?"; written back, it would stay one. */
+    for (i = 0; i < n; i++)
+        if ((uint8_t)b[i] > 126 || b[i] == '?') { lg("stored hotspot: it has a special letter that we might damage; use the Wi-Fi menu"); return 0; }
     if (value_end(b, n, at) < 0 || member(b, n, at, "WLANAP", &ap) != 1) { lg("stored hotspot: none in the unit's settings"); return 0; }
     if (member(b, ap.b, ap.a, "KeyNumber", &kn) == 1) {
         if (kn.b - kn.a != 1 || b[kn.a] < '0' || b[kn.a] > '3') { lg("stored hotspot: odd key number"); return 0; }
@@ -428,13 +401,14 @@ static int stored_hotspot(const char *b, int n, char *name, char *pw, struct spa
 /* 1 done, 0 nothing changed, -1 the write went wrong */
 static int store_hotspot(const char *name, const char *pw, const char *backup)
 {
-    static char b[BLOCK], w[BLOCK], chk[BLOCK];
+    static char b[BLOCK + 2], w[BLOCK + 2], chk[BLOCK + 2];
     char hn[33] = "", hp[64] = "", qn[80], qp[140], line[120], back[120] = "";
     struct span vn, vp, s1, s2;
     const char *t1, *t2;
     int n = read_stored(b), m, l1, l2, rc = 0, fd;
     ssize_t k;
     if (n < 0) { lg("stored hotspot: no answer"); return 0; }
+    lg("stored hotspot: %d characters", n);
     if (!stored_hotspot(b, n, hn, hp, &vn, &vp)) goto out;
     if (backup) {                                   /* before anything is changed; the first one stays */
         l1 = snprintf(line, sizeof line, "%s\n%s\n", hn, hp);
@@ -458,13 +432,13 @@ static int store_hotspot(const char *name, const char *pw, const char *backup)
         memcpy(q, b, s1.a); q += s1.a; memcpy(q, t1, l1); q += l1;
         memcpy(q, b + s1.b, s2.a - s1.b); q += s2.a - s1.b; memcpy(q, t2, l2); q += l2;
         memcpy(q, b + s2.b, n - s2.b);
+        w[m] = 0;
     }
-    if (b[0] == 0) { w[1] = (char)((m - 3) >> 8); w[2] = (char)(m - 3); }
-    write_stored(w, m);
+    write_stored(w);
     if (read_stored(chk) == m && memcmp(chk, w, m) == 0) { rc = 1; lg("stored hotspot: new name and password, read back; used from the next restart"); }
     else {
         rc = -1;
-        write_stored(b, n);
+        write_stored(b);
         lg("stored hotspot: the unit did not take it; the old one is %s", read_stored(chk) == n && memcmp(chk, b, n) == 0 ? "in place" : "NOT CONFIRMED");
     }
 out:

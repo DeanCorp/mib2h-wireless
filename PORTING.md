@@ -75,22 +75,24 @@ see a cable, so nothing in them should need changing for any train.
 - The unit's MirrorLink also connects to port 7501: only other devices on the hotspot count as the phone.
 - The phone may remember the car as wireless, and then refuse the cable (README).
 
-## The hotspot without typing (read in P4521's programs on 2026-12-25, not car-tested)
+## The hotspot without typing (Golf, 2026-12-25: switching on and the password work)
 
 - The unit's settings store, entries of `0x01b800e1`, as its engineering screen `mqb-wlan.esd` shows them: **41** the
   hotspot switch (whole number, 0 or 1), **39** the current password (text). `connectionmanager` watches 41 and calls its own
   `activateAP`, so writing 1 switches the hotspot on at once; it writes both itself when they change.
 - Read and written with the unit's own `/eso/bin/apps/pc i:28836065:41 [1]` and `pc s:28836065:39`; it prints just the value.
-- Second source: the stored hotspot itself, `pc b:1062713629:2` (as emotional-lau reads it from the database).
+- Second source: the stored hotspot itself, `pc s:1062713629:2` (as emotional-lau reads it from the database).
 - Every candidate is checked against the running key (PBKDF2), so another train with other entries gives "not found",
   never a wrong password.
 - **A new name and password** (`wlaa_hotspot new`): the stored hotspot, entry 2 of `1062713629` (0x3F57B91D), is a JSON text;
-  its `WLANAP` has `SSID`, `KeyNumber` and `Key0`-`Key3`. `pc b:1062713629:2 <hex>` writes the whole block. We change those two
+  its `WLANAP` has `SSID`, `KeyNumber` and `Key0`-`Key3`. It is stored as text: `pc s:1062713629:2 <text>` writes the whole of it (as a blob, `b:`, the unit gives nothing; Golf, 2026-12-25). We change those two
   values only, after checking them against the running hotspot, and read the block back. `connectionmanager` reads it at
   its start, so a restart is needed. Not car-tested: does it write its old one over ours at switch-off?
   At once, without a restart, would be `DSIWLAN.setProfile` from Java, as the VW menu does.
 - **Nothing stored:** `connectionmanager` makes a hotspot itself: WPA2, name visible, channel 11, 12 random characters.
 - Never write entry **38** ("Set simple password"): it sets one password that is the same in every car.
+- **Open (Golf, 2026-12-25):** hotspot switched on by us 26 s after power-up, driver loaded in the same second: the phone
+  joined eleven times, no connection reached the port. Now Start waits 6 s after switching on and the port is opened anew.
 - One hotspot only: `/etc/boot/startup.sh` loads the Wi-Fi driver with `drv_mode=3,max_uap_bss=1`.
 
 ## CarPlay

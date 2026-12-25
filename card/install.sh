@@ -1,9 +1,9 @@
 #!/bin/sh
 # Wireless Android Auto test: install (trains with a file in units/ only).
-#   green menu > AABluetoothTest > 2. Install test, or sh <card>/aabt/install.sh
+#   by the card's software update, green menu > Wireless > 4, or sh <card>/aabt/install.sh
 # Checks first, backs up, then changes: the factory btstack becomes
 # btstack.aabt-factory and a wrapper takes its place; the test library and
-# the green-menu screen AABluetoothTest are added. Undo: uninstall.sh.
+# the green-menu screen Wireless are added. Undo: uninstall.sh.
 D=`dirname "$0"`
 D=`cd "$D" && pwd`
 mount -uw "`dirname "$D"`" 2>/dev/null   # the card is read-only when the green menu starts this
@@ -130,5 +130,5 @@ cp "$D/btstack_wrapper.sh" "$B.aabt-new" && chmod 755 "$B.aabt-new" &&
 sync
 sh "$A/page.sh"
 say "Installed. Restart the unit (hold the volume knob) before using Start in the menu."
-say "Green menu > AABluetoothTest: start, stop, status, off/on, uninstall."
+say "Then: settings page > Wireless, or green menu > Wireless."
 exit 0

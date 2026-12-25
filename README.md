@@ -13,14 +13,14 @@ the unit starts its own Android Auto as if a cable were there. **It works in
 the owner's Golf (2026-12-24); no other car was tested.** Calls and music over Bluetooth should be unchanged.
 
 **Nothing starts by itself** unless you switch that on: after every restart you
-press START in the menu.
+press Start, on the settings page or in the green menu.
 If something goes wrong, restart the unit: that clears everything.
 
 **The car's own Wi-Fi** (when the unit itself is on a home or phone network)
 shares one radio with the hotspot. While it searches, sound stutters; when it
 joins, the hotspot restarts and the phone drops out. So by default the search
 is paused while a phone is connected, and goes on 30 s after the phone has left.
-The menu has three choices: paused, always off, normal. The hotspot is never
+There are three choices: paused, always off, normal. The hotspot is never
 touched, and a restart clears it. If you switch the car's Wi-Fi off yourself
 during a pause, it is switched on again afterwards. Not tested in a car yet.
 
@@ -32,7 +32,7 @@ are never logged.
 **Android Auto over the cable may stop working while the test is on**, and
 afterwards too (seen in the Golf on 2026-12-24: "Please check whether the mobile
 device supports AA"): the phone seems to remember the car as wireless. To fix it:
-switch the test off (menu 5), restart the unit, then on the phone turn Wireless
+switch it off (green menu > Wireless > WirelessSettings > "Everything here"), restart the unit, then on the phone turn Wireless
 Android Auto off, forget the car under Android Auto > Previously connected cars,
 forget the car in Bluetooth, and plug in the cable.
 
@@ -42,8 +42,8 @@ Safety:
 - Only the first `btstack` start of each boot gets the test library; any
   restart in the same boot (a crash, a Bluetooth reset) runs the factory
   program untouched.
-- The card's software update copies the menu screen and nothing else. The
-  test goes on only when you pick "4. Install", and runs only after "1. START".
+- The card's software update installs it, with the same checks as the menu's
+  "Install again". It runs only after Start, or by itself when you switch that on.
 - After three starts without Android Auto it stops until the next restart.
 - The driver is never unloaded from the running USB system; STOP only unplugs
   the virtual phone.
@@ -98,22 +98,22 @@ iPhone the status still tells whether the Apple chip answers.
 ## Steps
 
 1. Card: copy everything in the zip to the root of a FAT32 card. Use a card
-   without another package's `metainfo2.txt`. Put it in the car: the update
-   starts by itself and only adds the menu screen
-   (`aabt/update_result.txt` ends with "AABT_MENU_OK"). Restart the unit.
-2. Green menu > AABluetoothTest > "4. Install". It ends with "Installed".
-   (Over SSH: `sh /fs/sda0/aabt/install.sh`.) Restart the unit.
-3. Nothing to do for the hotspot. If START says it is OFF, switch it on in the
+   without another package's `metainfo2.txt`. Put it in the car: the update starts
+   by itself and installs everything (`aabt/update_result.txt` ends with "AABT_OK").
+   Restart the unit.
+2. Settings page > Wireless, or green menu > Wireless. The settings page gets its
+   section only when the page is on the unit first.
+3. Nothing to do for the hotspot. If Start says it is OFF, switch it on in the
    unit's Wi-Fi menu.
 4. Phone: unplugged, unlocked, Bluetooth and Wi-Fi on, "Wireless Android Auto"
    on in Android Auto's settings.
-5. Green menu > AABluetoothTest > "1. START". Wait up to a minute.
+5. Start. Wait up to a minute.
    **The first time**, open the App (phone) menu on the unit and pick
    "Android Auto wireless": the unit starts a new phone only when it is picked
    by hand. You have 5 minutes. After that it should start by itself, also after
    a drop. If it doesn't, pick it by hand once more: a session that ended badly
    makes the unit forget to start it.
-6. Afterwards "3. Status and log to card", and "2. STOP".
+6. Afterwards green menu > Wireless > "1. Status and log to card".
 
 ## Reading the log
 
@@ -146,13 +146,14 @@ USB half, `wlaa_tmp.log`:
 | `10 s: N bytes to the phone, M from it` | Android Auto is running |
 | `virtual phone unplugged: the phone went silent` | the phone left the hotspot; it starts again by itself when it is back |
 | `virtual phone unplugged: the unit stopped reading` | the unit's Android Auto ended first |
+| `the phone was sent here but did not come` | the phone joined the hotspot but never connected; the port is opened anew |
 | `RESULT: the unit and the phone talked Android Auto` | **step 2b works** |
 | `the unit did not start Android Auto` | the unit saw no phone it wanted |
 
 ## Undo
 
-Green menu > AABluetoothTest > "7. Uninstall test", then restart. Or
-"5. Test OFF" to keep it installed but unused from the next restart.
+Green menu > Wireless > "5. Uninstall", then restart. Or WirelessSettings >
+"Everything here: off / on" to keep it installed but unused from the next restart.
 
 Without the menu: move `UNINSTALL.txt` from its folder up into `aabt/`, rename
 `_Swdlautorun.txt` back to `Swdlautorun.txt` and put the card in.

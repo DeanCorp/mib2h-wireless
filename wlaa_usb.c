@@ -81,6 +81,9 @@
 #define PHONE   WLAA_DIR "/wlaa.phone"    /* the time, while a phone is connected: wlaa_wifi reads it */
 #define SOCK_BUF (128 * 1024)     /* the most the unit gives (seen in the hook log) */
 #define SESSION_S 90
+#ifndef WLAA_COME_S
+#define WLAA_COME_S 8             /* a phone that has not connected by then won't on this try */
+#endif
 #define LOG_CAP (512 * 1024)
 #define SLOTS 8
 #define MAX_STAGES 256
@@ -525,10 +528,10 @@ static int peer_ok(struct in_addr p)     /* on the hotspot, and not the unit its
 
 /* The Bluetooth side writes the time (seconds since start) at which it gave a
  * phone the hotspot's details. */
-static int session_fresh(void)
+static long session_time(void)       /* 0: none */
 {
     char b[32];
-    long t, now = (long)(now_ms() / 1000);
+    long t;
     int n, fd = open(SESSION, O_RDONLY);
     if (fd < 0) return 0;
     n = (int)read(fd, b, sizeof b - 1);
@@ -536,7 +539,12 @@ static int session_fresh(void)
     if (n <= 0) return 0;
     b[n] = 0;
     t = strtol(b, NULL, 10);
-    return t > 0 && t <= now && now - t <= SESSION_S;
+    return t > 0 && t <= (long)(now_ms() / 1000) ? t : 0;
+}
+static int session_fresh(void)
+{
+    long t = session_time();
+    return t && (long)(now_ms() / 1000) - t <= SESSION_S;
 }
 
 static int open_listener(void)
@@ -571,7 +579,11 @@ static int accept_phone(int s)
     struct timeval tv = { 0, 500000 };
     int one = 1, fd = accept(s, (struct sockaddr *)&p, &len);
     if (fd < 0) return -1;
-    if (!peer_ok(p.sin_addr)) { close(fd); return -1; }
+    if (!peer_ok(p.sin_addr)) {
+        static int n;
+        if (p.sin_addr.s_addr != my_ip.s_addr && n++ < 5) lg("connection refused: not from a phone on the hotspot");
+        close(fd); return -1;
+    }
     if (!session_fresh()) { lg("connection refused: no Bluetooth step just before it"); close(fd); return -1; }
     fcntl(fd, F_SETFD, FD_CLOEXEC);
     fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) & ~O_NONBLOCK);
@@ -704,7 +716,8 @@ static int serve_phone(int fd, int s, int *started)
 
 static void *net_thread(void *arg)
 {
-    int s = -1, fd = -1, no_start = 0, started, told = 0;
+    int s = -1, fd = -1, no_start = 0, started, told = 0, missed = 0;
+    long sent, seen = 0;
     (void)arg;
     for (;;) {
         if (access(OFF, F_OK) == 0 || no_start >= MAX_NO_STARTS) {
@@ -727,7 +740,17 @@ static void *net_thread(void *arg)
         if (fd < 0) {
             struct pollfd p;
             p.fd = s; p.events = POLLIN; p.revents = 0;
-            if (poll(&p, 1, 500) <= 0) continue;
+            if (poll(&p, 1, 500) <= 0) {
+                /* A phone connects within a second or two of being sent here. In the Golf (2026-12-25)
+                 * one joined the hotspot eleven times and never came: so open the port anew. */
+                sent = session_time();
+                if (sent && sent != seen && (long)(now_ms() / 1000) - sent >= WLAA_COME_S) {
+                    seen = sent;
+                    if (++missed <= 5 || missed % 20 == 0) lg("the phone was sent here but did not come (%d): the port is opened anew", missed);
+                    close(s); s = -1;
+                }
+                continue;
+            }
             fd = accept_phone(s);
             if (fd < 0) continue;
         }

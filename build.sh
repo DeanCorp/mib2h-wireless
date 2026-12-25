@@ -44,7 +44,7 @@ if [ -f "$MSET/tools/msd.py" ]; then
 fi
 cp experiments/wireless_direct/README.md "$OUT/aabt/README.md"
 M="$OUT/aabt/to uninstall, move this file up one folder"; mkdir -p "$M"
-printf 'While UNINSTALL.txt is in the aabt folder, the update from this card\r\nREMOVES the Bluetooth test. Move it back here afterwards.\r\n' > "$M/UNINSTALL.txt"
+printf 'While UNINSTALL.txt is in the aabt folder, the update from this card\r\nREMOVES the wireless test. Move it back here afterwards.\r\n' > "$M/UNINSTALL.txt"
 : > "$OUT/Swdlautorun.txt"
 python3 tools/check_scripts.py "$OUT/aabt"
 python3 tools/unit_shell_lint.py "$OUT/aabt"

@@ -394,7 +394,7 @@ static void *setup_thread(void *arg)
     sleep(30);
     find_card();
     lg("aabt_probe step 2b (%s %s); card log %s", __DATE__, __TIME__, card_log[0] ? card_log : "none");
-    lg("waiting for the USB half (green menu > AABluetoothTest > Start)");
+    lg("waiting for the USB half (green menu > Wireless > Start)");
     while (!read_ready()) sleep(2);
     lg("the USB half listens on %s port %d", hotspot_ip, tcp_port);
     if (!read_ap(AP_CFG)) {

@@ -8,8 +8,7 @@ Writes <card>/metainfo2.txt and <card>/aabt/final/hashes.txt.
 Same scheme as mib-cluster-map and the MQB Coding MIB2 Toolbox: the toolbox's
 signed header unchanged (thirdparty/mib2-toolbox), then our own [common] section
 naming the final script, then one file the update copies: the green menu screen.
-That screen is the only thing the update writes to the unit: the test itself is
-installed from that menu.
+The final script then installs the rest (install.sh, with its own checks).
 Checksums are SHA-1.
 """
 import hashlib, os, sys
@@ -63,7 +62,7 @@ skipCheckVariant = "true"
 skipCheckRegion = "true"
 FinalScript = "./{PKG}/final/finalScript.sh"
 FinalScriptChecksum = "{sha1(script)}"
-FinalScriptMaxTime = "30"
+FinalScriptMaxTime = "120"
 FinalScriptName = "Final Script"
 
 [{PKG}\\final\\Dir]

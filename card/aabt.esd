@@ -1,72 +1,63 @@
-# Wireless Android Auto test, step 2b. Copied to the unit by the card's
-# software update (nothing else is); install.sh points it at the card it runs from.
-screen AABluetoothTest Main
-
-keyValue
-    value   String sys 0x00000000 0
-    label   "Wireless Android Auto / CarPlay test"
-    poll    0
-
-script
-    value   sys 1 0x0100 "/fs/sda0/aabt/wlaa_start.sh"
-    label   "1. START (phone unplugged)"
-
-script
-    value   sys 1 0x0100 "/fs/sda0/aabt/wlaa_stop.sh"
-    label   "2. STOP"
+# Wireless Android Auto and CarPlay (test). The settings page has all of this too, in
+# its section "Wireless"; this menu is for when the page isn't there.
+# install.sh points the paths at the card it runs from.
+screen Wireless Main
 
 script
     value   sys 1 0x0100 "/fs/sda0/aabt/status.sh"
-    label   "3. Status and log to card"
+    label   "1. Status and log to card"
 
 script
-    value   sys 1 0x0100 "/fs/sda0/aabt/boot_switch.sh"
-    label   "Start by itself: on / off"
+    value   sys 1 0x0100 "/fs/sda0/aabt/wlaa_start.sh"
+    label   "2. Start"
 
 script
-    value   sys 1 0x0100 "/fs/sda0/aabt/aa_switch.sh"
-    label   "Android Auto: on / off"
-
-script
-    value   sys 1 0x0100 "/fs/sda0/aabt/cp_switch.sh"
-    label   "CarPlay (step 1): on / off"
-
-script
-    value   sys 1 0x0100 "/fs/sda0/aabt/hotspot_switch.sh"
-    label   "Hotspot: on / off"
-
-script
-    value   sys 1 0x0100 "/fs/sda0/aabt/hotspot_new.sh"
-    label   "Hotspot: new name and password"
-
-script
-    value   sys 1 0x0100 "/fs/sda0/aabt/hotspot_old.sh"
-    label   "Hotspot: old name and password back"
-
-script
-    value   sys 1 0x0100 "/fs/sda0/aabt/wifi_paused.sh"
-    label   "Car's Wi-Fi: paused while a phone is on"
-
-script
-    value   sys 1 0x0100 "/fs/sda0/aabt/wifi_off.sh"
-    label   "Car's Wi-Fi: always off"
-
-script
-    value   sys 1 0x0100 "/fs/sda0/aabt/wifi_normal.sh"
-    label   "Car's Wi-Fi: normal"
+    value   sys 1 0x0100 "/fs/sda0/aabt/wlaa_stop.sh"
+    label   "3. Stop"
 
 script
     value   sys 1 0x0100 "/fs/sda0/aabt/install.sh"
-    label   "4. Install (restart after)"
-
-script
-    value   sys 1 0x0100 "/fs/sda0/aabt/off.sh"
-    label   "5. Test OFF (after restart)"
-
-script
-    value   sys 1 0x0100 "/fs/sda0/aabt/on.sh"
-    label   "6. Test ON (after restart)"
+    label   "4. Install again"
 
 script
     value   sys 1 0x0100 "/fs/sda0/aabt/uninstall.sh"
-    label   "7. Uninstall test"
+    label   "5. Uninstall"
+
+screen WirelessSettings Wireless
+
+keyValue
+    value   String sys 0x00000000 0
+    label   "Each row changes one thing and says the new state."
+    poll    0
+
+script
+    value   sys 1 0x0100 "/fs/sda0/aabt/boot_switch.sh"
+    label   "1. Start by itself: on / off"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/aabt/aa_switch.sh"
+    label   "2. Android Auto: on / off"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/aabt/cp_switch.sh"
+    label   "3. CarPlay (no picture yet): on / off"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/aabt/wifi_next.sh"
+    label   "4. Car's own Wi-Fi: normal / paused / off"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/aabt/hotspot_switch.sh"
+    label   "5. Hotspot: on / off"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/aabt/hotspot_new.sh"
+    label   "6. Hotspot: new name and password"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/aabt/hotspot_old.sh"
+    label   "7. Hotspot: old name and password back"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/aabt/all_switch.sh"
+    label   "8. Everything here: off / on"

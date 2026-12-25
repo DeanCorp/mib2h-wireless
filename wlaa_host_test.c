@@ -12,6 +12,7 @@
 #define WLAA_GONE_MS 60
 #define WLAA_SILENT_MS 1500
 #define WLAA_STUCK_MS 1000
+#define WLAA_COME_S 1
 #include "wlaa_usb.c"
 #include <assert.h>
 static int peer_good = 1;
@@ -152,6 +153,8 @@ int main(void)
     /* no Bluetooth step, an old one, or the unit itself: refused, nothing appears */
     fd = phone(); assert(closed_by_car(fd) && !present()); close(fd);
     session(SESSION_S + 5); fd = phone(); assert(closed_by_car(fd) && !present()); close(fd);
+    /* sent here, but nobody comes: the port is opened anew, once, and works */
+    session(3); nap(1500); assert(log_has("did not come (1)") && !log_has("did not come (2)") && !present());
     session(0); __sync_lock_test_and_set(&peer_good, 0); fd = phone(); assert(closed_by_car(fd) && !present()); close(fd);
     __sync_lock_test_and_set(&peer_good, 1);
     urb_new(&u); BULK->transfer(&hc, &u, ed_in, b, 10, W_LAST); assert(u.done && u.st == W_ST_ERROR);

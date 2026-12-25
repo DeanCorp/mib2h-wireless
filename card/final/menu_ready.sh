@@ -1,8 +1,7 @@
 #!/bin/sh
-# Run by final/finalScript.sh after the update copied the menu screen:
+# Run by final/finalScript.sh after the update:
 #   menu_ready.sh <card path> <HW> <medium>
-# Installs nothing. Points the screen at this card when it isn't in slot 1, or, with a
-# file named UNINSTALL in aabt/, removes the test. Result: aabt/update_result.txt.
+# Installs the test (install.sh), or, with a file named UNINSTALL in aabt/, removes it. Result: aabt/update_result.txt.
 PATH=/proc/boot:/bin:/usr/bin:/usr/sbin:/sbin:/mnt/app/armle/bin:/mnt/app/armle/sbin:/mnt/app/armle/usr/bin:/mnt/app/armle/usr/sbin:$PATH
 export PATH
 CARD=$1
@@ -22,23 +21,13 @@ done
     if [ -n "$UN" ]; then
         sh "$D/uninstall.sh"
     else
-        . "$D/lib_app_mount.sh"
-        if [ "$CARD" != /fs/sda0 ] && [ -f "$E" ] && mount -uw "$APP_MOUNT" 2>/dev/null; then
-            APP_WRITABLE=1
-            if sed "s|\"/[^\"]*/aabt/|\"$D/|" "$E" > "$E.new" && grep "\"$D/install.sh\"" "$E.new" >/dev/null; then
-                mv "$E.new" "$E"
-            else
-                rm -f "$E.new"
-            fi
-            sync
-            app_mount_finish
-        fi
-        if grep "\"$D/install.sh\"" "$E" >/dev/null 2>&1; then
-            echo "AABT_MENU_OK"
-            echo "The test is NOT installed yet. Restart the unit, then green menu >"
-            echo "AABluetoothTest > 2. Install test."
+        # The same install as in the menu, with all its checks. It also writes the menu
+        # screen, so it does not matter whether the update copied that.
+        if sh "$D/install.sh" && grep "\"$D/install.sh\"" "$E" >/dev/null 2>&1; then
+            echo "AABT_OK"
+            echo "Installed. After the restart: settings page > Wireless, or green menu > Wireless."
         else
-            echo "The menu screen is missing or points at another card: $E"
+            echo "NOT INSTALLED. See above."
         fi
     fi
 } > "$D/update_result.txt" 2>&1

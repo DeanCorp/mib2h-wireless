@@ -73,7 +73,7 @@ fresh; : > /tmp/sim_nochip; st; [ $? -ne 0 ] && grep -q 'NO CHIP' /tmp/out && gr
 fresh; sh $D/aa_switch.sh > /tmp/out 2>&1; grep -q 'Android Auto: OFF' /tmp/out; st; [ $? -eq 0 ] && [ ! -f /tmp/mnt_args ] && [ -f /tmp/wcp.ready ] && ok || bad "CarPlay alone"
 fresh; sh $D/cp_switch.sh > /dev/null; st; [ $? -ne 0 ] && grep -q 'both switched off' /tmp/out && ! grep -qE '^(on|watch)' /tmp/hs_calls && ok || bad "both off"
 sh $D/aa_switch.sh > /dev/null; [ ! -f $A/aa_off ] && [ ! -f $A/cp_on ] && ok || bad "switches back"
-AABT_SETTLE=0; AABT_PROVEN=0; export AABT_SETTLE AABT_PROVEN; : > /tmp/uaputl.cfg; mkdir -p /dev/io-usb; : > /dev/io-usb/io-usb
+AABT_HOTSPOT_WAIT=0; export AABT_HOTSPOT_WAIT; AABT_SETTLE=0; AABT_PROVEN=0; export AABT_SETTLE AABT_PROVEN; : > /tmp/uaputl.cfg; mkdir -p /dev/io-usb; : > /dev/io-usb/io-usb
 boot() { fresh; rm -f /tmp/aabt.started; $B > /dev/null 2>&1; sleep ${1:-2}; }
 boot; [ ! -f /tmp/mnt_args ] && [ ! -f /tmp/wlaa.boot ] && ok || bad "boot: nothing by itself unless switched on"
 sh $D/boot_switch.sh > /tmp/out 2>&1; grep -q 'Start by itself: ON' /tmp/out && ok || bad "start by itself on"
@@ -93,8 +93,8 @@ sh $D/uninstall.sh > /tmp/out 2>&1; [ $? -eq 0 ] && is /tmp/s0 && [ ! -f $P ] &&
 echo "aabt card, switches: $PASS passed, $FAIL failed"
 [ $FAIL = 0 ]; exit
 fi
-unit; ready
-is /tmp/s1 && grep -q AABT_MENU_OK $D/update_result.txt && ok || { bad "update adds the menu screen only"; cat $D/update_result.txt; }
+unit; rm $E; ready
+grep -q AABT_OK $D/update_result.txt && $T/cmp -s $B $D/btstack_wrapper.sh && $T/cmp -s $E $D/aabt.esd && ok || { bad "update installs it all, menu screen too"; cat $D/update_result.txt; }
 [ -f $CARD/_Swdlautorun.txt ] && [ ! -f $CARD/Swdlautorun.txt ] && ok || bad "autorun off"
 for f in `sed -n 's|.*"/fs/sda0/\(aabt/[^"]*\)".*|\1|p' $E`; do [ -f $CARD/$f ] && ok || bad "menu names $f"; done
 helper; sh $D/install.sh > /tmp/out 2>&1; [ $? -eq 0 ] && grep -q '^Installed' /tmp/out && ok || { bad install; cat /tmp/out; }
@@ -102,8 +102,8 @@ $T/cmp -s $B $D/btstack_wrapper.sh && $T/cmp -s /mnt/app/eso/aabt/libaabt_probe.
 $T/cmp -s $B.aabt-factory $D/backup/btstack && ok || bad "factory copy and card backup"
 $B -x 1 > /tmp/o1 2>/dev/null; $B -x 1 > /tmp/o2 2>/dev/null
 grep -q 'libaabt_probe.so on=1 args=-x 1' /tmp/o1 && grep -q 'preload= on= args=-x 1' /tmp/o2 && ok || { bad "library on the first start only"; cat /tmp/o1 /tmp/o2; }
-rm -f /tmp/aabt.started; sh $D/off.sh > /dev/null; $B > /tmp/o1 2>/dev/null; grep -q 'preload= ' /tmp/o1 && ok || bad "off"
-sh $D/on.sh > /dev/null; $B > /tmp/o1 2>/dev/null; grep -q 'on=1' /tmp/o1 && ok || bad "on"
+rm -f /tmp/aabt.started; sh $D/all_switch.sh > /dev/null; $B > /tmp/o1 2>/dev/null; grep -q 'preload= ' /tmp/o1 && ok || bad "off"
+sh $D/all_switch.sh > /dev/null; $B > /tmp/o1 2>/dev/null; grep -q 'on=1' /tmp/o1 && ok || bad "on"
 sh $D/status.sh > /tmp/out 2>&1; grep -q 'test installed' /tmp/out && grep -q 'not started since' /tmp/out && ok || bad status
 # start and stop: refusals first, and nothing on the unit changes
 A=/mnt/app/eso/aabt; snap > /tmp/s2
@@ -120,9 +120,10 @@ st; grep -q 'on again' /tmp/out && [ ! -f /tmp/wlaa.off ] && [ `wc -l < /tmp/mnt
 echo "RESULT: stopped until the next restart" > /tmp/wlaa.log; st; [ $? -ne 0 ] && ok || bad "start after three failures"
 is /tmp/s2 && ok || bad "start and stop leave the unit's files alone"
 sleep 1; [ "`cat /tmp/wlaa_helper`" = mlan0 ] && [ "`cat /tmp/wlaa.wifi_mode`" = paused ] && ok || bad "Wi-Fi helper started once, paused"
-sh $D/wifi_off.sh > /tmp/out 2>&1; [ $? -eq 0 ] && grep -q 'from now on' /tmp/out && [ "`cat /tmp/wlaa.wifi_mode`" = off ] && [ "`cat $A/wifi_mode`" = off ] && ok || bad "Wi-Fi mode at once"
-rm -f /tmp/wlaa* /tmp/devu-wlaa.so; sh $D/wifi_normal.sh > /tmp/out 2>&1; grep -q 'next START' /tmp/out && [ ! -f /tmp/wlaa.wifi_mode ] && ok || bad "Wi-Fi mode before the start"
+sh $D/wifi_next.sh > /tmp/out 2>&1; [ $? -eq 0 ] && grep -q 'from now on' /tmp/out && [ "`cat /tmp/wlaa.wifi_mode`" = off ] && [ "`cat $A/wifi_mode`" = off ] && ok || bad "Wi-Fi mode at once"
+rm -f /tmp/wlaa* /tmp/devu-wlaa.so; sh $D/wifi_next.sh > /tmp/out 2>&1; grep -q 'next START' /tmp/out && [ ! -f /tmp/wlaa.wifi_mode ] && ok || bad "Wi-Fi mode before the start"
 st; [ "`cat /tmp/wlaa.wifi_mode`" = normal ] && ok || bad "Wi-Fi mode kept"
+sh $D/wifi_next.sh > /dev/null; [ "`cat $A/wifi_mode`" = paused ] && ok || bad "Wi-Fi mode round"; sh $D/wifi_mode.sh normal > /dev/null
 sh $D/wifi_mode.sh nonsense > /dev/null 2>&1; [ $? -ne 0 ] && [ "`cat $A/wifi_mode`" = normal ] && ok || bad "Wi-Fi mode refused"
 sh $D/status.sh > /tmp/out 2>&1; grep -q 'own Wi-Fi: normal' /tmp/out && ok || bad "status Wi-Fi"
 rm -rf /tmp/wlaa* /tmp/wcp* /tmp/devu-wlaa.so
@@ -134,6 +135,7 @@ unit; sh $D/install.sh > /dev/null 2>&1; rm $B.aabt-factory; sh $D/uninstall.sh 
 # both lost: nothing is touched
 unit; sh $D/install.sh > /dev/null 2>&1; rm -r $B.aabt-factory $D/backup; snap > /tmp/s2; sh $D/uninstall.sh > /dev/null 2>&1; [ $? -ne 0 ] && is /tmp/s2 && ok || bad "no factory copy anywhere"
 # UNINSTALL marker, no menu needed
+unit; echo x >> $B; snap > /tmp/s1; ready; grep -q "NOT INSTALLED" $D/update_result.txt && is /tmp/s1 && ok || bad "update on another btstack changes nothing"
 unit; sh $D/install.sh > /dev/null 2>&1; : > $D/UNINSTALL.txt; ready; is /tmp/s0 && ok || { bad "marker uninstall"; cat $D/update_result.txt; }
 # slot 2
 unit /fs/sdb0; ready; grep -q '"/fs/sdb0/aabt/install.sh"' $E && ! grep -q sda0/ $E && ok || bad "slot 2 menu"

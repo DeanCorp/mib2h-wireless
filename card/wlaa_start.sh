@@ -12,7 +12,7 @@ A=/mnt/app/eso/aabt
 SO=/tmp/devu-wlaa.so
 if [ ! -f $A/unit.conf ] || [ ! -f $A/devu-wlaa.so ]; then echo "Not installed: use Install first, then restart."; exit 1; fi
 . $A/unit.conf
-if [ -f $A/off ]; then echo "The test is OFF: use Test ON, then restart."; exit 1; fi
+if [ -f $A/off ]; then echo "Everything is switched off (menu: Everything here), then restart."; exit 1; fi
 if [ ! -f /tmp/aabt.started ]; then echo "Installed, but not running yet: restart the unit first."; exit 1; fi
 if [ -f $A/aa_off ] && [ ! -f $A/cp_on ]; then echo "Android Auto and CarPlay are both switched off."; exit 1; fi
 
@@ -20,7 +20,9 @@ if [ -f $A/aa_off ] && [ ! -f $A/cp_on ]; then echo "Android Auto and CarPlay ar
 hotspot()
 {
     if [ ! -f $A/wlaa_hotspot ]; then return 0; fi
-    $A/wlaa_hotspot on < /dev/null 2>/dev/null
+    H=`$A/wlaa_hotspot on < /dev/null 2>/dev/null`
+    echo "$H"
+    case "$H" in *"was off"*) sleep ${AABT_HOTSPOT_WAIT:-6} ;; esac     # it comes up first, then we listen on it
     if [ ! -f /tmp/wlaa.hotspot_watch ]; then
         : > /tmp/wlaa.hotspot_watch
         $A/wlaa_hotspot watch < /dev/null > /dev/null 2>&1 &

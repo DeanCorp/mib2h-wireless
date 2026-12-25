@@ -35,6 +35,12 @@ if [ -f /tmp/wlaa.log ]; then
     cp /tmp/wlaa.log "$D/wlaa_tmp.log" 2>/dev/null
     echo "--- USB half:"; tail -8 /tmp/wlaa.log
 fi
+{
+    netstat -an 2>/dev/null | grep "[.:]7501 "
+    ifconfig uap0 2>/dev/null | grep -v address
+    echo "addresses given to devices on the hotspot: `grep -c 'DHCPACK(uap0)' /tmp/dnsmasq.log 2>/dev/null`"
+    /mnt/app/armle/sbin/pfctl -v -s rules 2>/dev/null | awk '/7500:7501/ { n = 3 } n > 0 { print; n-- }'
+} > "$D/network_tmp.log" 2>&1
 if [ -f /tmp/aabt.status ]; then echo "service: `cat /tmp/aabt.status`"; else echo "service: not registered (yet)"; fi
 if [ -f /tmp/aabt.log ]; then
     cp /tmp/aabt.log "$D/aabt_tmp.log" 2>/dev/null
