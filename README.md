@@ -4,9 +4,9 @@
 MIB1, MIB2 Standard, MIB3 or `MHI2Q_`. It activates nothing: Android Auto or CarPlay must already
 work with a cable.
 
-Split from [mib2h-cluster-map](https://github.com/MacsInSpace/mib2h-cluster-map) on 2026-12-25. Works beside it or
+Split from [mib2h-cluster-map](https://github.com/mib2h/mib2h-cluster-map) on 2026-12-25. Works beside it or
 without it; the settings come up as a section in the shared page of
-[mib2h-settings](https://github.com/MacsInSpace/mib2h-settings). GPL-3.0. Rules: [CONTRIBUTING.md](CONTRIBUTING.md).
+[mib2h-settings](https://github.com/mib2h/mib2h-settings). GPL-3.0. Rules: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 | | State |
 |---|---|
