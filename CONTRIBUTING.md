@@ -7,6 +7,8 @@ the unit simulator). It needs Docker with two images:
 - `qnx65-armv7-toolchain:8.5`: a QNX 6.5 cross compiler. Not in this repository; it is loaded from
   `$MIB_IMAGE_CACHE` (default `../docker-images`).
 
+`RECEIVER=<folder> bash build.sh` puts CarPlay's receiver on the card too: [menu/README.md](menu/README.md).
+
 With mib-settings beside this folder (or `MSET_REPO` set), the page's index is checked too.
 
 ## On the unit
@@ -22,6 +24,7 @@ With mib-settings beside this folder (or `MSET_REPO` set), the page's index is c
 7. Android Auto and CarPlay are equals: a setting works for both where both can do it. Every setting is on the
    settings page and in the green menu, with the docs in the same change.
 
+
 ## Privacy and what stays out
 8. The hotspot's name and password are never logged, and shown only on the unit's own screen. No VIN, phone name,
    MAC or serial number in the repository, issues or logs.
@@ -33,6 +36,10 @@ With mib-settings beside this folder (or `MSET_REPO` set), the page's index is c
 12. `sh tests/guards.sh` (rules, three script linters, their own tests) and `tools/exe_check.py` (every compiled
     program: right processor and loader, only libraries and names the units have, no stray exports, no private path)
     run in every build; GitHub runs the guards and the host tests on each pull request. `tools/unit_shell_lint.py`
-    and `tools/check_scripts.py` are the same file in mib-cluster-map, mib-settings and here: change all three.
+    and `tools/check_scripts.py` are the same file in mib-cluster-map, mib-settings and here: change all three. `scripts/lsd_jar.sh` and its test are the same file in
+    mib-cluster-map and here.
+13. `lsd.sh` starts the unit's screen. Only `scripts/lsd_jar.sh` may change it (called by `card/cp/menu.sh`), only on trains whose
+    `card/units/` file has `CP_MENU` and `LSD_SIZE`, and taking the line out must give the file back byte for byte.
+    What runs in the menu software looks for a phone at most every 2 seconds.
 
 Every new rule or guard goes in here as well, and in the pull request template.

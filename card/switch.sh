@@ -6,16 +6,21 @@ trap app_mount_finish EXIT
 A=/mnt/app/eso/aabt
 case "$1" in
     aa)   F=aa_off;    NAME="Android Auto";    THERE=OFF; GONE=ON ;;
-    cp)   F=cp_on;     NAME="CarPlay (step 1)"; THERE=ON; GONE=OFF ;;
+    cp)   F=cp_on;     NAME="CarPlay";         THERE=ON;  GONE=OFF ;;
     boot) F=autostart; NAME="Start by itself"; THERE=ON;  GONE=OFF ;;
     *) echo "aa, cp or boot?"; exit 1 ;;
 esac
 if [ ! -f $A/unit.conf ]; then echo "Not installed: use Install first."; exit 1; fi
-if ! mount -uw "$APP_MOUNT" 2>/dev/null; then echo "Could not change it."; exit 1; fi
-APP_WRITABLE=1
 IS=1
 if [ -f $A/$F ]; then NOW=$THERE; else NOW=$GONE; fi
 if [ "$NOW" = OFF ]; then IS=0; fi
+# CarPlay's picture needs its part in the unit's menu software: added when switched on, taken away when switched off.
+PART=0
+if [ "$1" = cp ] && [ -f $A/cp/menu.sh ]; then PART=1; fi
+if [ $PART -eq 1 ] && [ $IS -eq 0 ] && [ "$2" != 0 ] && ! sh $A/cp/menu.sh on; then echo "CarPlay stays off."; exit 1; fi
+if [ $PART -eq 1 ] && [ $IS -eq 1 ] && [ "$2" != 1 ] && ! sh $A/cp/menu.sh off; then exit 1; fi
+if ! mount -uw "$APP_MOUNT" 2>/dev/null; then echo "Could not change it."; exit 1; fi
+APP_WRITABLE=1
 if [ "$2" = $IS ]; then :
 elif [ -f $A/$F ]; then
     rm -f $A/$F
@@ -32,5 +37,6 @@ if [ "$1" = boot ]; then
     echo "$NAME: $NOW, from the next restart."
 else
     echo "$NAME: $NOW. Restart the unit, then START."
+    if [ $PART -eq 1 ] && [ "$NOW" = ON ] && [ ! -f $A/aa_off ]; then echo "Only one can run: switch Android Auto off too, before the restart."; fi
 fi
 exit 0

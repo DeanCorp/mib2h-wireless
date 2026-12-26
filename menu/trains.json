@@ -1,0 +1,189 @@
+{
+ "MHI2_CN_VW48X_P0627": {
+  "api": "connection-mode",
+  "build": "old",
+  "hsm_target_sha256": "489b3f76f7b66b2dd47e7326b5c88014bb194f2116dcfc48be2ba88555753226",
+  "identity": "3980ad4e7a8bc6bf",
+  "lsd_jar_sha256": [
+   "08beb8863ce4d29511910a6981952d0d5053cd91dc0093ef1d7f04e67a25a3fc"
+  ],
+  "mu": "0627",
+  "train": "MHI2_CN_VW48X_P0627"
+ },
+ "MHI2_CN_VW48X_P0841": {
+  "api": "connection-method",
+  "build": "eu",
+  "hsm_target_sha256": "79d339826da467420f7250922007684a39b86e6d36f501ad16ed48175696a960",
+  "identity": "cacbcf7a38b189d3",
+  "lsd_jar_sha256": [
+   "bb5aa89c42a5e6a5bbceb62927b267af7cc3452bf29f0d494579fb80523bb7fe"
+  ],
+  "mu": "0841",
+  "train": "MHI2_CN_VW48X_P0841"
+ },
+ "MHI2_CN_VW48X_P1102": {
+  "api": "connection-method",
+  "build": "eu",
+  "hsm_target_sha256": "79d339826da467420f7250922007684a39b86e6d36f501ad16ed48175696a960",
+  "identity": "cacbcf7a38b189d3",
+  "lsd_jar_sha256": [
+   "469f681d6a549d5ec1331bd2d95491bebd90167c7a5c124235aa4796fb05e54f"
+  ],
+  "mu": "1102",
+  "train": "MHI2_CN_VW48X_P1102"
+ },
+ "MHI2_ER_SEG11_K4522": {
+  "api": "connection-method",
+  "build": "eu",
+  "hsm_target_sha256": "79d339826da467420f7250922007684a39b86e6d36f501ad16ed48175696a960",
+  "identity": "cacbcf7a38b189d3",
+  "lsd_jar_sha256": [
+   "0d3bed30f0485cd6bf604226e272e3fd43687d96c004194d88710eb65016c44e"
+  ],
+  "mu": "1376",
+  "train": "MHI2_ER_SEG11_K4522"
+ },
+ "MHI2_ER_SEG11_P3302": {
+  "api": "connection-mode",
+  "build": "old",
+  "hsm_target_sha256": "489b3f76f7b66b2dd47e7326b5c88014bb194f2116dcfc48be2ba88555753226",
+  "identity": "3980ad4e7a8bc6bf",
+  "lsd_jar_sha256": [
+   "55317cdbd3b30a99ae977d343a9fd35aeb778867efc7b69b853a07f76ae8911c"
+  ],
+  "mu": "0818",
+  "train": "MHI2_ER_SEG11_P3302"
+ },
+ "MHI2_ER_SEG11_P4193": {
+  "api": "connection-method",
+  "build": "eu",
+  "hsm_target_sha256": "79d339826da467420f7250922007684a39b86e6d36f501ad16ed48175696a960",
+  "identity": "cacbcf7a38b189d3",
+  "lsd_jar_sha256": [
+   "64255ece7391a157584c9b766b9f45da6bbfca52ab005506af1d7688be75bc59"
+  ],
+  "mu": "1146",
+  "train": "MHI2_ER_SEG11_P4193"
+ },
+ "MHI2_ER_SEG11_P4517": {
+  "api": "connection-method",
+  "build": "eu",
+  "hsm_target_sha256": "79d339826da467420f7250922007684a39b86e6d36f501ad16ed48175696a960",
+  "identity": "cacbcf7a38b189d3",
+  "lsd_jar_sha256": [
+   "30d51526ef4e3e44f4971834dd3cd027a178f9d7949226e638cf32cd05003209"
+  ],
+  "mu": "1219",
+  "train": "MHI2_ER_SEG11_P4517"
+ },
+ "MHI2_ER_SEG11_P4709": {
+  "api": "connection-method",
+  "build": "eu",
+  "hsm_target_sha256": "79d339826da467420f7250922007684a39b86e6d36f501ad16ed48175696a960",
+  "identity": "cacbcf7a38b189d3",
+  "lsd_jar_sha256": [
+   "b9640482be81611fb57cff02813df13a6e263695fc8746dcfbf4de40ab3868a5"
+  ],
+  "mu": "1447",
+  "train": "MHI2_ER_SEG11_P4709"
+ },
+ "MHI2_ER_SKG11_K3333": {
+  "api": "connection-mode",
+  "build": "old",
+  "hsm_target_sha256": "489b3f76f7b66b2dd47e7326b5c88014bb194f2116dcfc48be2ba88555753226",
+  "identity": "3980ad4e7a8bc6bf",
+  "lsd_jar_sha256": [
+   "8978e5f26eb4c2a81fe4364f3a1a0a0902e15154804fc0fbf6b68de3971fd057"
+  ],
+  "mu": "1233",
+  "train": "MHI2_ER_SKG11_K3333"
+ },
+ "MHI2_ER_SKG11_K3343": {
+  "api": "connection-mode",
+  "build": "old",
+  "hsm_target_sha256": "489b3f76f7b66b2dd47e7326b5c88014bb194f2116dcfc48be2ba88555753226",
+  "identity": "3980ad4e7a8bc6bf",
+  "lsd_jar_sha256": [
+   "4ca920a9e8c3e09e51ae172a53482e1956419401f731d8931e11b2af78cd8e6c"
+  ],
+  "mu": "1433",
+  "train": "MHI2_ER_SKG11_K3343"
+ },
+ "MHI2_ER_SKG13_P4518": {
+  "api": "connection-method",
+  "build": "eu",
+  "hsm_target_sha256": "79d339826da467420f7250922007684a39b86e6d36f501ad16ed48175696a960",
+  "identity": "cacbcf7a38b189d3",
+  "lsd_jar_sha256": [
+   "563f9717a4833ed20e163c506b484812811e13487b3749182f794843d3b1f46e"
+  ],
+  "mu": "1240",
+  "train": "MHI2_ER_SKG13_P4518"
+ },
+ "MHI2_ER_SKG13_P4526": {
+  "api": "connection-method",
+  "build": "eu",
+  "hsm_target_sha256": "79d339826da467420f7250922007684a39b86e6d36f501ad16ed48175696a960",
+  "identity": "cacbcf7a38b189d3",
+  "lsd_jar_sha256": [
+   "3d09fadc408f13160038d3f56b6c1cb50978f7c20335e193a5f8ca5ad45ee7ea"
+  ],
+  "mu": "1440",
+  "train": "MHI2_ER_SKG13_P4526"
+ },
+ "MHI2_ER_VWG11_K3332": {
+  "api": "connection-mode",
+  "build": "old",
+  "hsm_target_sha256": "489b3f76f7b66b2dd47e7326b5c88014bb194f2116dcfc48be2ba88555753226",
+  "identity": "3980ad4e7a8bc6bf",
+  "lsd_jar_sha256": [
+   "747f231fb21484d2fe009a91bb5b8005c268f9bc2d264004a7bcd1922cafee54"
+  ],
+  "mu": "1187",
+  "train": "MHI2_ER_VWG11_K3332"
+ },
+ "MHI2_ER_VWG11_K3342": {
+  "api": "connection-mode",
+  "build": "old",
+  "hsm_target_sha256": "489b3f76f7b66b2dd47e7326b5c88014bb194f2116dcfc48be2ba88555753226",
+  "identity": "3980ad4e7a8bc6bf",
+  "lsd_jar_sha256": [
+   "3b98d39074f4453d03aff3bc4acf2b3a114345bed1a08d1a6af229e210173cbe"
+  ],
+  "mu": "1427",
+  "train": "MHI2_ER_VWG11_K3342"
+ },
+ "MHI2_ER_VWG11_P3301": {
+  "api": "connection-mode",
+  "build": "old",
+  "hsm_target_sha256": "489b3f76f7b66b2dd47e7326b5c88014bb194f2116dcfc48be2ba88555753226",
+  "identity": "3980ad4e7a8bc6bf",
+  "lsd_jar_sha256": [
+   "85a89bde6358669cf15b9ff67c892e101c303e66317da58e47ce3aed33fe39f3"
+  ],
+  "mu": "0814",
+  "train": "MHI2_ER_VWG11_P3301"
+ },
+ "MHI2_ER_VWG13_P4521": {
+  "api": "connection-method",
+  "build": "eu",
+  "hsm_target_sha256": "79d339826da467420f7250922007684a39b86e6d36f501ad16ed48175696a960",
+  "identity": "cacbcf7a38b189d3",
+  "lsd_jar_sha256": [
+   "a8e111b27f8df5232a35fc357f51bd31161c0778364622ac2fa9e0d2f58ac4b1"
+  ],
+  "mu": "1367",
+  "train": "MHI2_ER_VWG13_P4521"
+ },
+ "MHI2_US_VWG13_P3659": {
+  "api": "connection-mode",
+  "build": "us",
+  "hsm_target_sha256": "56b9c4fc8ee69d8666fb7ee2bb10da032f5cbcc69f7d1e12e3722fbdaaabce09",
+  "identity": "70499e5c88181c8a",
+  "lsd_jar_sha256": [
+   "4a9af762fe83caa99ab9ad165f98eeba325b92f99bf01c8cbe8dcfc7001e8cad"
+  ],
+  "mu": "1126",
+  "train": "MHI2_US_VWG13_P3659"
+ }
+}

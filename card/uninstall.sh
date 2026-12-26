@@ -34,7 +34,8 @@ say "=== aabt uninstall"
 if [ -z "$BTSTACK_SIZE" ]; then say "Not a supported unit. Nothing changed."; exit 1; fi
 if [ -f /tmp/wlaa.loaded ]; then : > /tmp/wlaa.off; fi
 if [ -f /tmp/wcp.ready ]; then echo 0 > /tmp/wcp.ready; fi
-if [ -f /ramdisk/wlcp/airplayd.run ]; then : > /tmp/wcp.stop; sleep 3; rm -rf /ramdisk/wlcp; fi
+if [ -f /ramdisk/wlcp/airplayd.run ]; then : > /tmp/wcp.stop; sleep 3; fi
+rm -rf /ramdisk/wlcp
 if [ -f /tmp/wlaa.wifi_helper ]; then    # it puts the car's own Wi-Fi back, then ends
     echo end > /tmp/wlaa.wifi_mode; sleep 4; rm -f /tmp/wlaa.wifi_helper
 fi
@@ -59,6 +60,9 @@ if [ -n "$SRC" ]; then
     say "Factory btstack back in place."
 fi
 sync
+# CarPlay's part in the menu software. Our folder stays when it can't be taken out: nothing may point at a missing file.
+if ! sh "$D/cp/menu.sh" off; then say "CarPlay's menu part is still there. Restart the unit and uninstall again."; exit 1; fi
+if ! mount -uw "$APP_MOUNT" 2>/dev/null; then say "Cannot remount $APP_MOUNT read-write. Uninstall again."; exit 1; fi
 A=/mnt/app/eso/aabt
 if [ -f $A/channel_before ] && [ -f $A/wlaa_hotspot ]; then      # the hotspot channel the unit had before
     CH=`cat $A/channel_before`

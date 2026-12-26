@@ -50,6 +50,25 @@ for size, trains in {
         PICTURE["MHI2_" + name] = size
 
 
+# CarPlay's menu part (menu/): which build fits. Only for trains that open the three ports the picture needs; the
+# class it replaces and the 20 it relies on were compared in all 17 trains that have them (menu/README.md).
+MENU = {}
+for build, trains in {
+    "eu": "CN_VW48X_P0841 CN_VW48X_P1102 ER_SEG11_K4522 ER_SEG11_P4193 ER_SEG11_P4517 ER_SEG11_P4709 ER_SKG13_P4518 "
+          "ER_SKG13_P4526 ER_VWG13_P4521",
+    "us": "US_VWG13_P3659",
+}.items():
+    for name in trains.split():
+        MENU["MHI2_" + name] = build
+
+
+def menu(train, port, lsd):
+    if train not in MENU or port != 7501:
+        return ""
+    assert lsd, "%s: size of lsd.jxe not found" % train
+    return "CP_MENU=%s\nLSD_SIZE=%d\n" % (MENU[train], lsd)
+
+
 def picture(train):
     if train not in PICTURE:
         return ""
@@ -122,6 +141,8 @@ def facts(job):
                 r["iousb"] = len(i.read(e[0]))
             elif b == USB_DRIVER and (e[1] & 0o170000) == 0o100000:
                 r["driver"] = same_code_id(i.read(e[0]))
+            elif b == "lsd.jxe" and (e[1] & 0o170000) == 0o100000:
+                r["lsd"] = len(i.read(e[0]))
     apps = first(t, "app.img")
     if apps:
         fs = qnx6.Qnx6(apps[-1])
@@ -224,17 +245,17 @@ def main():
             f.write("    }, %#x },\n" % next(iter(e["adr"])))
     sizes = {}
     for r in good:
-        sizes.setdefault(r["train"], set()).add((r["btstack"], r["iousb"], r["ports"][0]))
+        sizes.setdefault(r["train"], set()).add((r["btstack"], r["iousb"], r["ports"][0], r.get("lsd")))
     for t, s in sorted(sizes.items()):
         assert len(s) == 1, "%s: two firmwares with other sizes" % t
         p = os.path.join(ROOT, "card", "units", t + ".conf")
         if os.path.exists(p) and "TESTED=yes" in open(p).read():
             continue
-        bt, usb, port = next(iter(s))
+        bt, usb, port, lsd = next(iter(s))
         with open(p, "w") as f:
             f.write("# Written by tools/make_units.py from factory firmware: no car has run it. See PORTING.md.\n"
                     "TRAIN=%s\nTESTED=no\nBTSTACK_SIZE=%d\nIOUSB_SIZE=%d\nUSB_NODE=/dev/io-usb/io-usb\n"
-                    "AP_IF=uap0\nAP_PORT=%d\nSTA_IF=mlan0\n%s" % (t, bt, usb, port, picture(t)))
+                    "AP_IF=uap0\nAP_PORT=%d\nSTA_IF=mlan0\n%s" % (t, bt, usb, port, picture(t) + menu(t, port, lsd)))
     return 0
 
 

@@ -40,7 +40,7 @@ script
 
 script
     value   sys 1 0x0100 "/fs/sda0/aabt/cp_switch.sh"
-    label   "3. CarPlay (no picture yet): on / off"
+    label   "3. CarPlay (test): on / off"
 
 script
     value   sys 1 0x0100 "/fs/sda0/aabt/wifi_next.sh"
