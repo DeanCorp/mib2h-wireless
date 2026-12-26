@@ -166,5 +166,5 @@ Only for units whose own CarPlay is already active. Nothing here unlocks it.
 ## Before it can leave the test stage
 
 - Switches in the green menu and the settings page, Android Auto and CarPlay as equals, both off by default.
-- The automatic password and the start by itself (both built 2026-12-25) proven in a car.
+- Start by itself up to a running Android Auto, in a car (Golf, 2026-12-25: it started and the password was found, but no connection reached the port).
 - Cable and wireless in turn, a phone that isn't the usual one, and Bluetooth calls during Android Auto.

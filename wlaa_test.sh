@@ -11,5 +11,5 @@ one plain 17501 > "$O/plain.log" 2>&1 & a=$!
 one address 17502 > "$O/address.log" 2>&1 & b=$!
 one thread 17503 > "$O/thread.log" 2>&1 & c=$!
 rc=0; wait $a || rc=1; wait $b || rc=1; wait $c || rc=1
-for m in plain address thread; do echo "$m: $(tail -1 "$O/$m.log")"; grep -q "WARNING: ThreadSanitizer\|ERROR: AddressSanitizer" "$O/$m.log" && rc=1; done
+for m in plain address thread; do echo "$m: $(tail -1 "$O/$m.log")"; grep -i "assert" "$O/$m.log"; grep -q "WARNING: ThreadSanitizer\|ERROR: AddressSanitizer" "$O/$m.log" && rc=1; done
 exit $rc
