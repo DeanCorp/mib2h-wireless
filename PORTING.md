@@ -154,8 +154,11 @@ Only for units whose own CarPlay is already active. Nothing here unlocks it.
   until the unit restarts. It also refuses while the cable's CarPlay runs or another wireless CarPlay is installed.
 - **The other 39 trains have one TCP port, 49152, and the receiver wants three** (control, events, picture). Next step: let it
   take all three on one port. The iPhone gets the numbers from us and opens them in a fixed order; control starts with a
-  readable request. This is a change in `airplayd`. Until then only a train with `CP_WIDTH` starts it: the Golf.
-- First test: picture only. No sound, no touch. A train needs `CP_WIDTH` and `CP_HEIGHT` in its `.conf`.
+  readable request. This is a change in `airplayd`. Until then `start.sh` refuses unless `AP_PORT` is 7501.
+- First test: picture only. No sound, no touch. A train needs `CP_WIDTH`, `CP_HEIGHT` and the same in mm in its `.conf`.
+- **Picture size** (2026-12-26): 17 VW, Skoda and SEAT trains have it, read from the menu software (`make_units.py`, `PICTURE`): what it
+  hands to the factory CarPlay in `ASLHandler.sendStartService`. 1264x640 is 206 x 104 mm, 800x480 is 174 x 104 or 105 mm. The US
+  `P3659` takes 16 pixels off the 1280 of its layout. A 6.5" screen would be 141 x 84 mm: not told apart yet. Audi: not read yet.
 - What must stay with the programs: "Based on LIVI by Lasse Heitgres", UxPlay's `timing.c` (LGPL-2.1), libsodium (ISC),
   opus (BSD), FAAD2 (GPL-2 or later).
 - Projects to read, with licences: `REFERENCES.md`. Testing needs an iPhone.

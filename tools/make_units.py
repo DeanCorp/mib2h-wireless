@@ -35,6 +35,27 @@ USB_DRIVER = "devu-tegra3-ehci-arc.so"
 ADDRESS_AT = 0x1b4c            # the car's own Bluetooth address inside the exported record "bt" (btstacks.h: own)
 
 
+# CarPlay's picture on the main screen: width, height, and the same in mm, as the train's own menu software hands
+# them to the factory CarPlay (carplay.target.ASLHandler.sendStartService). iOS draws larger on a "smaller" screen.
+# Newer trains: mm = pixels * 0.1631 (9.2" screen) or * 0.2178 (8"), cut to whole mm; older ones: 174 x 105, fixed.
+# The menu software knows a 6.5" screen too (0.177); which one a car has is only seen in the car.
+PICTURE = {}
+for size, trains in {
+    (1264, 640, 206, 104): "CN_VW48X_P0841 CN_VW48X_P1102 ER_SKG13_P4518 ER_SKG13_P4526 ER_VWG13_P4521 US_VWG13_P3659",
+    (800, 480, 174, 104): "ER_SEG11_K4522 ER_SEG11_P4193 ER_SEG11_P4517 ER_SEG11_P4709",
+    (800, 480, 174, 105): "CN_VW48X_P0627 ER_SEG11_P3302 ER_SKG11_K3333 ER_SKG11_K3343 ER_VWG11_K3332 ER_VWG11_K3342 "
+                          "ER_VWG11_P3301",
+}.items():
+    for name in trains.split():
+        PICTURE["MHI2_" + name] = size
+
+
+def picture(train):
+    if train not in PICTURE:
+        return ""
+    return "CP_WIDTH=%d\nCP_HEIGHT=%d\nCP_WIDTH_MM=%d\nCP_HEIGHT_MM=%d\n" % PICTURE[train]
+
+
 def headers(d):
     ph, = struct.unpack_from("<I", d, 28)
     n, = struct.unpack_from("<H", d, 44)
@@ -213,7 +234,7 @@ def main():
         with open(p, "w") as f:
             f.write("# Written by tools/make_units.py from factory firmware: no car has run it. See PORTING.md.\n"
                     "TRAIN=%s\nTESTED=no\nBTSTACK_SIZE=%d\nIOUSB_SIZE=%d\nUSB_NODE=/dev/io-usb/io-usb\n"
-                    "AP_IF=uap0\nAP_PORT=%d\nSTA_IF=mlan0\n" % (t, bt, usb, port))
+                    "AP_IF=uap0\nAP_PORT=%d\nSTA_IF=mlan0\n%s" % (t, bt, usb, port, picture(t)))
     return 0
 
 

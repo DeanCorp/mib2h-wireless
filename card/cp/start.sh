@@ -53,6 +53,7 @@ if [ -d /mnt/app/wlcp ] || [ -d /mnt/persist/wlcp ]; then no "Another wireless C
 if [ -f /tmp/wlaa.loaded ]; then no "Android Auto over Wi-Fi is loaded and uses the same port: switch it off, restart the unit, start again."; fi
 . $A/unit.conf
 if [ -z "$CP_WIDTH" ]; then no "CarPlay's picture is not prepared for this train."; fi
+if [ "$AP_PORT" != 7501 ]; then no "CarPlay's picture needs three ports, and this train's firewall opens one."; fi
 for n in airplayd wlcpd wlcp-bonjour; do if [ ! -f $C/$n ]; then no "Program $n is missing: install again."; fi; done
 pidin -f an > /tmp/wcp.ps 2>/dev/null
 if ! grep -q '[a-z]' /tmp/wcp.ps; then no "The list of running programs is not readable."; fi

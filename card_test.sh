@@ -74,6 +74,7 @@ new; rm /tmp/wcp.bt; refuse 'Bluetooth address is not known'
 new; echo "not an address" > /tmp/wcp.bt; refuse 'Bluetooth address is not known'
 for n in airplayd wlcpd wlcp-bonjour; do new; : > /tmp/sim_bad_$n; refuse "$n refuses its settings"; done
 new; sed 's/^CP_WIDTH=.*//' $A/unit.conf > /tmp/u; cp $A/unit.conf /tmp/u0; cp /tmp/u $A/unit.conf; refuse 'not prepared for this train'; cp /tmp/u0 $A/unit.conf
+new; sed 's/^AP_PORT=.*/AP_PORT=49152/' $A/unit.conf > /tmp/u; cp /tmp/u $A/unit.conf; refuse 'needs three ports'; cp /tmp/u0 $A/unit.conf
 # it runs
 new; st; [ $? -eq 0 ] && grep -q 'waiting for an iPhone' /tmp/out && [ -f $R/receiver-ready ] && [ "`cat /tmp/wcp.ready`" = 57342 ] && ok || { bad "receiver starts"; cat /tmp/out; }
 [ "`echo \`cat /tmp/cp_runs\``" = "airplayd wlcpd wlcp-bonjour" ] && [ "`cat /tmp/md_runs`" = uap0 ] && ok || bad "three programs and the name service"
