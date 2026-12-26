@@ -4,16 +4,15 @@
 MIB1, MIB2 Standard, MIB3 or `MHI2Q_`. It activates nothing: Android Auto or CarPlay must already
 work with a cable.
 
-Split from [mib-cluster-map](https://github.com/MacsInSpace/mib-cluster-map) on 2026-12-25. Works beside it or
+Split from [mib2h-cluster-map](https://github.com/MacsInSpace/mib2h-cluster-map) on 2026-12-25. Works beside it or
 without it; the settings come up as a section in the shared page of
-[mib-settings](https://github.com/MacsInSpace/mib-settings). GPL-3.0. Rules: [CONTRIBUTING.md](CONTRIBUTING.md).
+[mib2h-settings](https://github.com/MacsInSpace/mib2h-settings). GPL-3.0. Rules: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 | | State |
 |---|---|
 | Wireless Android Auto | works in one car, the Golf `MHI2_ER_VWG13_P4521`; 48 more trains prepared, no car yet |
-| Wireless CarPlay | step 1 only (the Bluetooth talk), no picture yet |
+| Wireless CarPlay | no picture yet. Step 1 (the Bluetooth talk) is on the card; for step 2 (the picture) only the start script is ready, its receiver is not on the card |
 | Hotspot channel and width, start by itself | built, not car-tested |
-
 
 ## Which cars
 
@@ -54,8 +53,8 @@ touched, and a restart clears it. If you switch the car's Wi-Fi off yourself
 during a pause, it is switched on again afterwards. Not tested in a car yet.
 
 It changes no firewall rule: it listens on a port the
-car's firewall already allows from its hotspot (7501). MirrorLink
-over the hotspot may not work while the test is on. The hotspot's name and key
+car's firewall already allows from its hotspot (7501 on 10 of the VW, Skoda and SEAT trains, 49152 on
+the other 39; `AP_PORT` in `card/units/`). MirrorLink over the hotspot may not work while the test is on. The hotspot's name and key
 are never logged.
 
 **Android Auto over the cable may stop working while the test is on**, and
@@ -126,7 +125,7 @@ Not tested in a car yet.
 
 | Menu row | After installing | |
 |---|---|---|
-| Android Auto: on / off | on | |
+| Android Auto: on / off | on in the Golf, **off on every other train** | switch it on yourself to test |
 | CarPlay (step 1): on / off | off | the Bluetooth talk only, **no picture yet**: see below |
 | Start by itself: on / off | off | START after every restart, about half a minute after Bluetooth is up |
 
@@ -147,12 +146,16 @@ iPhone the status still tells whether the Apple chip answers.
 
 ## Steps
 
+There is no download yet: whoever has access to this repository builds the card with `bash build.sh`
+([CONTRIBUTING.md](CONTRIBUTING.md)), which makes `dist/aabt-step2b.zip`.
+
 1. Card: copy everything in the zip to the root of a FAT32 card. Use a card
    without another package's `metainfo2.txt`. Put it in the car: the update starts
    by itself and installs everything (`aabt/update_result.txt` ends with "AABT_OK").
    Restart the unit.
 2. Settings page > Wireless, or green menu > Wireless. The settings page gets its
-   section only when the page is on the unit first.
+   section only when the page is on the unit first. Not the Golf? Switch Android Auto on there
+   (green menu: Wireless > WirelessSettings > row 2) and restart once more.
 3. Nothing to do for the hotspot. If Start says it is OFF, switch it on in the
    unit's Wi-Fi menu.
 4. Phone that knew this car before: forget the car in Bluetooth, in Android Auto
@@ -199,6 +202,7 @@ USB half, `wlaa_tmp.log`:
 | `the unit asks: ...` | the unit looks at the virtual phone |
 | `10 s: N bytes to the phone, M from it` | Android Auto is running |
 | `virtual phone unplugged: the phone went silent` | the phone left the hotspot; it starts again by itself when it is back |
+| `virtual phone unplugged: the phone left the hotspot` | nobody is on the hotspot any more (or it was switched off) |
 | `virtual phone unplugged: the unit stopped reading` | the unit's Android Auto ended first |
 | `the phone was sent here but did not come` | the phone joined the hotspot but never connected; the port is opened anew |
 | `RESULT: the unit and the phone talked Android Auto` | **step 2b works** |
