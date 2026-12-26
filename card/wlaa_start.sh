@@ -74,6 +74,14 @@ start_aa()
 }
 start_cp()
 {
+    if [ -f $A/cp/start.sh ]; then       # step 2 is on this unit: the picture
+        if [ -f /tmp/wcp.started ]; then echo "CarPlay: `cat /tmp/wcp.status 2>/dev/null`"; if [ -f /ramdisk/wlcp/receiver-ready ]; then return 0; fi; return 1; fi
+        : > /tmp/wcp.started
+        CPR=`sh $A/cp/start.sh < /dev/null 2>/dev/null`; CPS=$?
+        echo "CarPlay (picture test): $CPR"
+        if [ ! -f /ramdisk/wlcp/airplayd.run ]; then rm -f /tmp/wcp.started; fi     # refused before anything ran: may be tried again
+        return $CPS
+    fi
     if [ ! -f $A/wcp_bt ]; then echo "CarPlay: helper missing, install again."; return 1; fi
     if [ -f /tmp/wcp.started ]; then
         if [ -f /tmp/wcp.ready ]; then echo 57342 > /tmp/wcp.ready; echo "CarPlay: running."; return 0; fi

@@ -16,9 +16,10 @@ if [ ! -f $CONF ]; then
         fi
     done
     CONF=
+    T=`echo "$TRAIN" | awk '{ print toupper($0) }'`      # AU37x here, AU37X there
     for f in "$D"/units/*.conf; do
         N=`sed -n 's/^TRAIN=//p' "$f"`
-        if [ -n "$N" ]; then case "$TRAIN" in "$N"*) CONF=$f ;; esac; fi
+        if [ -n "$N" ]; then case "$T" in "$N"|"$N"_*) CONF=$f ;; esac; fi
     done
 fi
 BTSTACK_SIZE=
@@ -33,6 +34,7 @@ say "=== aabt uninstall"
 if [ -z "$BTSTACK_SIZE" ]; then say "Not a supported unit. Nothing changed."; exit 1; fi
 if [ -f /tmp/wlaa.loaded ]; then : > /tmp/wlaa.off; fi
 if [ -f /tmp/wcp.ready ]; then echo 0 > /tmp/wcp.ready; fi
+if [ -f /ramdisk/wlcp/airplayd.run ]; then : > /tmp/wcp.stop; sleep 3; rm -rf /ramdisk/wlcp; fi
 if [ -f /tmp/wlaa.wifi_helper ]; then    # it puts the car's own Wi-Fi back, then ends
     echo end > /tmp/wlaa.wifi_mode; sleep 4; rm -f /tmp/wlaa.wifi_helper
 fi
@@ -40,7 +42,9 @@ SZ=`wc -c < "$B" 2>/dev/null | sed 's/ //g'`
 SRC=
 if [ "$SZ" = "$BTSTACK_SIZE" ]; then say "btstack is already the factory program."
 elif [ -f "$FAC" ]; then SRC=$FAC
-elif [ -f "$D/backup/btstack" ]; then SRC="$D/backup/btstack"
+elif [ -f "$D/backup/btstack.$TRAIN" ]; then SRC="$D/backup/btstack.$TRAIN"
+elif [ -f "$D/backup/btstack" ]; then      # a card from before there was one per train
+     SRC="$D/backup/btstack"
 else say "No factory btstack found, on the unit or on this card. Nothing changed."; exit 1; fi
 if ! mount -uw "$APP_MOUNT" 2>/dev/null; then say "Cannot remount $APP_MOUNT read-write. Nothing changed."; exit 1; fi
 APP_WRITABLE=1

@@ -1,0 +1,81 @@
+#!/bin/sh
+# Checks for the rules in CONTRIBUTING.md that a script can check, and for faults that happened once.
+# Runs on a computer, not the unit: sh tests/guards.sh. build.sh and GitHub run it.
+cd "$(dirname "$0")/.." || exit 1
+FAILS=0
+bad() { FAILS=$((FAILS + 1)); echo "FAIL: $*"; }
+
+# rule 4: the unit's shell and its commands
+python3 tools/check_scripts.py card || bad "commands (rule 4)"
+python3 tools/unit_shell_lint.py card scripts || bad "unit shell (rule 4)"
+python3 tools/unit_tool_options.py card || bad "options of the unit's tools (rule 4)"
+sh tests/unit_shell_lint_test.sh > /dev/null || bad "the shell linter's own test"
+grep -rnE '^[^#]*\bmv [^|;&]*/tmp/' card && bad "rename in /tmp (rule 4)"
+
+# rule 5: no fixed card path. The menu screen has one by convention; install.sh rewrites it.
+# card/final/ runs inside the update and looks in both slots itself.
+grep -rnE '/fs/(sd[ab]|usb)[0-9]' card --include='*.sh' | grep -vE '^card/final/|:[0-9]+: *#' && bad "fixed card path (rule 5)"
+grep -q 'aabt/|\\"$D/|' card/install.sh || bad "install.sh no longer points the menu at the card it ran from (rule 5)"
+
+# rule 6: the command that hangs the hotspot, and no firewall change
+grep -rnE 'sys_cfg_scan_channels' card ./*.c ./*.h | grep -vE '^[^:]*:[0-9]+: *(#|\*|/\*)|[Nn]ever' && bad "sys_cfg_scan_channels (rule 6)"
+grep -rnE 'pfctl' card | grep -vE ':[0-9]+: *#|pfctl -v -s rules' && bad "a firewall command: ask first (rule 6)"
+
+# rule 7: every setting on the page can be set, and has its row in the green menu
+N=0
+for k in $(sed -n 's/^C \([A-Z_]*\) .*/\1/p' page/mib2h-wireless.idx); do
+    N=$((N + 1))
+    grep -q "^    $k:" card/page_set.sh || bad "the page's $k is not known to page_set.sh (rule 7)"
+    case "$k" in
+        ANDROID_AUTO) M=aa_switch.sh ;; CARPLAY) M=cp_switch.sh ;; START_BY_ITSELF) M=boot_switch.sh ;;
+        HOTSPOT) M=hotspot_switch.sh ;; HOTSPOT_CHANNEL) M=ch/11.sh ;; HOTSPOT_WIDTH) M=width_switch.sh ;; CAR_WIFI) M=wifi_next.sh ;;
+        *) bad "$k: which green menu row sets it? List it here (rule 7)"; continue ;;
+    esac
+    grep -q "aabt/$M\"" card/aabt.esd || bad "$k has no row in the green menu ($M, rule 7)"
+done
+[ "$N" -ge 7 ] || bad "only $N settings found on the page: the check no longer reads it (rule 7)"
+for f in $(sed -n 's|.*"/fs/sda0/aabt/\([^"]*\)".*|\1|p' card/aabt.esd); do
+    [ -f "card/$f" ] || bad "the green menu names $f, which is not in card/ (rule 7)"
+done
+
+# rule 8: every log in /tmp and /ramdisk is known here together with what keeps it small
+for L in $(grep -rhoE '/tmp/[A-Za-z0-9_.-]+\.log|WLAA_DIR "/[a-z_]+\.log' card ./*.c ./*.h | sed 's|.*/||' | sort -u); do
+    case "$L" in
+        wcp.log) grep -q 'st.st_size > LOG_CAP' wcp_bt.c || bad "$L lost its cap" ;;
+        aabt.log|wlaa.log|wlaa_wifi.log|wlaa_hotspot.log|dnsmasq.log) ;;
+        *) bad "$L: how is it kept small? List it here (rule 8)" ;;
+    esac
+done
+# the hotspot's password: only these scripts may read it, and none may print it
+for f in $(grep -rlE 'wlaa\.key' card); do
+    case "$f" in card/page.sh|card/cp/start.sh|card/status.sh|card/hotspot_*.sh|card/wlaa_st*.sh) ;; *) bad "$f reads the hotspot's password (rule 8)" ;; esac
+done
+grep -rnE '(cp|cat) [^|;]*wlaa\.key[^|;]*(\$D|/fs/)' card && bad "the password goes to the card (rule 8)"
+grep -q 'umask 077' card/cp/start.sh || bad "CarPlay's settings hold the password: root only (rule 8)"
+
+# privacy and what stays out (rules 8, 9)
+if git rev-parse --git-dir > /dev/null 2>&1; then
+    git ls-files | grep -E '\.(jar|class|jxe|so|mcf|zip|log|img|pcapng?)$|(^|/)(build|dist|unit_dump|firmware|logs)/' && bad "build output, firmware or a log in git (rule 9)"
+    git grep -nIE '/(Users|Volumes)/[A-Za-z]|t\.me/|BEGIN [A-Z ]*PRIVATE KEY|\bWVW[A-Z0-9]{14}\b' -- . ':!tests' ':!tools/exe_check.py' && bad "a private path, link, key or VIN in git (rule 8)"
+fi
+
+# rule 3: a train is offered only with a complete file. No car has run it unless the file says so.
+for f in card/units/*.conf; do
+    t=$(sed -n 's/^TRAIN=//p' "$f")
+    [ "card/units/$t.conf" = "$f" ] || bad "$f names another train (rule 3)"
+    case "$(sed -n 's/^AP_PORT=//p' "$f")" in 7501|49152) ;; *) bad "$f: a port the factory firewall may not open (rule 3)" ;; esac
+    grep -qE '^TESTED=(yes|no)$' "$f" && grep -qE '^BTSTACK_SIZE=[0-9]{7}$' "$f" && grep -qE '^IOUSB_SIZE=[0-9]{6}$' "$f" &&
+        grep -q '^USB_NODE=/dev/io-usb/io-usb$' "$f" && grep -q '^AP_IF=uap0$' "$f" || bad "$f is not complete (rule 3)"
+done
+[ "$(grep -l '^TESTED=yes' card/units/*.conf)" = card/units/MHI2_ER_VWG13_P4521.conf ] || bad "a train says it ran in a car: add it here with who and when (rule 3)"
+
+# rule 12: the shared tools are the same file in every project (checked when the others are beside this one)
+for r in ../mib-settings ../mib-cluster-map ../mibtoolbox/release/repo; do
+    for f in unit_shell_lint.py check_scripts.py; do
+        if [ -f "$r/tools/$f" ] && ! cmp -s "$r/tools/$f" "tools/$f"; then echo "NOTE: tools/$f differs from $r"; fi
+    done
+done
+
+python3 -I tests/exe_check_test.py || bad "the program check's own test"
+echo "guards: $FAILS failed"
+[ "$FAILS" -eq 0 ]

@@ -33,6 +33,7 @@
 #include <errno.h>
 #include <time.h>
 #include <dirent.h>
+#include <dlfcn.h>
 #include <pthread.h>
 #include <sys/stat.h>
 #include <sys/types.h>
@@ -433,27 +434,30 @@ static void *setup_thread(void *arg)
 }
 
 #ifndef AABT_HOST_TEST
+/* The entry point is the same, so the program is loaded where the entry says and
+ * every address lies inside its code. */
+static int same_code(const struct btstack *b)
+{
+    int i;
+    for (i = 0; i < F_COUNT; i++)
+        if (memcmp((const void *)b->fn[i].addr, b->fn[i].w, sizeof b->fn[i].w) != 0) return 0;
+    return 1;
+}
+
 __attribute__((constructor)) static void aabt_init(void)
 {
     const char *on = getenv("AABT_ON");
     pthread_t t;
     pthread_attr_t a;
     size_t i;
-    int k;
     if (!on || strcmp(on, "1") != 0) return;
     unsetenv("AABT_ON");      /* children of btstack: not us */
     /* The wrapper only preloads into a btstack of the right size; this is the
      * second check: the entry point, then the code at every address. */
     if (memcmp((const void *)0x100000, "\177ELF", 4) == 0)
         for (i = 0; i < sizeof btstacks / sizeof btstacks[0] && !bs; i++)
-            if (*(const uint32_t *)0x100018 == btstacks[i].entry) bs = &btstacks[i];
+            if (*(const uint32_t *)0x100018 == btstacks[i].entry && same_code(&btstacks[i])) bs = &btstacks[i];
     if (!bs) { lg("btstack not known: doing nothing"); return; }
-    for (i = 0; i < F_COUNT; i++)
-        for (k = 0; k < 4; k++)
-            if (((const uint32_t *)bs->fn[i].addr)[k] != bs->fn[i].w[k]) {
-                lg("not the btstack it looked like (function %d differs): doing nothing", (int)i);
-                return;
-            }
     lg("btstack %s, every address checked", bs->name);
     pthread_attr_init(&a);
     pthread_attr_setdetachstate(&a, PTHREAD_CREATE_DETACHED);

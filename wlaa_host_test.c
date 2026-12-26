@@ -13,11 +13,16 @@
 #define WLAA_SILENT_MS 1500
 #define WLAA_STUCK_MS 1000
 #define WLAA_COME_S 1
+#define WLAA_LEFT_MS 300
 #include "wlaa_usb.c"
 #include <assert.h>
 static int peer_good = 1;
 static uint8_t *map_buf(uintptr_t a, uint32_t len, void **b, size_t *m) { *b = NULL; *m = len; return (uint8_t *)a; }
 static void unmap_buf(void *b, size_t m) { (void)b; (void)m; }
+static int fake_link = -1;
+static int hotspot_link(void) { return __sync_add_and_fetch(&fake_link, 0); }
+static void link_is(int v) { __sync_lock_test_and_set(&fake_link, v); }
+static int state_is(const char *w) { char b[100]; int n, fd = open(STATE, O_RDONLY); if (fd < 0) return 0; n = (int)read(fd, b, sizeof b - 1); close(fd); if (n < 0) return 0; b[n] = 0; return strstr(b, w) != NULL; }
 static int hotspot_ip(void) { my_ip.s_addr = htonl(INADDR_LOOPBACK); return 1; }
 static int peer_ok(struct in_addr p) { (void)p; return __sync_add_and_fetch(&peer_good, 0); }
 
@@ -237,6 +242,16 @@ int main(void)
     /* running, then the phone goes silent (hotspot gone, no goodbye): the device goes before the phone is back */
     urb_new(&w); BULK->transfer(&hc, &w, ed_out, b, 4, W_LAST); assert(wait_done(&w, 1000));
     assert(access(PHONE, F_OK) == 0 && wait_present(0, 4000) && log_has("the phone went silent")); close(fd);
+    /* the hotspot is switched off: noticed before the silence limit; not while data still comes */
+    link_is(1); session(0); fd = phone(); assert(wait_present(1, 2000) && state_is("NOT started yet"));
+    urb_new(&w); BULK->transfer(&hc, &w, ed_out, b, 4, W_LAST); assert(wait_done(&w, 1000));
+    { static uint8_t big[RUNNING_BYTES * 2]; assert(send(fd, big, sizeof big, 0) == (ssize_t)sizeof big);
+      for (off = 0; off < (int)sizeof big; off += u.alen) { urb_new(&u); BULK->transfer(&hc, &u, ed_in, big, 16384, W_LAST); assert(wait_done(&u, 1000) && u.st == 0); } }
+    nap(250); assert(state_is("is running")); link_is(0);
+    for (i = 0; i < 10; i++) { urb_new(&u); BULK->transfer(&hc, &u, ed_in, b, 64, W_LAST); assert(send(fd, "x", 1, 0) == 1 && wait_done(&u, 1000)); nap(60); assert(present()); }
+    assert(wait_present(0, 1100) && log_has("the phone left the hotspot")); close(fd); link_is(-1);
+    for (i = 0; i < 200 && !state_is("no phone"); i++) nap(10);
+    assert(state_is("no phone"));
     /* running, then the unit's Android Auto dies without closing the pipe */
     session(0); fd = phone(); assert(wait_present(1, 2000));
     urb_new(&w); BULK->transfer(&hc, &w, ed_out, b, 4, W_LAST); assert(wait_done(&w, 1000));

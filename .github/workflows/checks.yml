@@ -1,0 +1,31 @@
+# What build.sh checks before it packs a card, as far as it runs without the
+# private cross compiler: scripts, rules, and the tests that need no unit.
+name: checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rules and linters (tests/guards.sh)
+        run: sh tests/guards.sh
+      - name: Shell syntax
+        run: for f in $(git ls-files '*.sh'); do bash -n "$f" || exit 1; done
+      - name: Python syntax
+        run: python3 -m py_compile $(git ls-files '*.py')
+  programs:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        test: ["python3 -I wlaa_wifi_test.py", "python3 -I wlaa_hotspot_test.py", "bash wcp_test.sh build/wcp_test", "bash wlaa_test.sh build/wlaa_test"]
+    steps:
+      - uses: actions/checkout@v4
+      # newer kernels place memory where ThreadSanitizer refuses to start
+      - run: sudo sysctl -w vm.mmap_rnd_bits=28
+      - run: mkdir -p build && ${{ matrix.test }}

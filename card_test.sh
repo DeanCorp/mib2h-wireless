@@ -15,8 +15,8 @@ unit()
     CARD=${1:-/fs/sda0}; D=$CARD/aabt
     cp -R /w/dist/aabt-step2b/. $CARD/
     { echo '#!/bin/sh'; echo 'echo "factory preload=$LD_PRELOAD on=$AABT_ON args=$*"; exit 0'; } > $B
-    n=$((1846503 - `wc -c < $B`)); head -c $n /dev/zero >> $B; chmod 755 $B
-    echo "Current train = 'MHI2_ER_VWG13_P4521_2'" > /net/rcc/dev/shmem/version.txt
+    n=$((${SIZE:-1846503} - `wc -c < $B`)); head -c $n /dev/zero >> $B; chmod 755 $B
+    echo "Current train = '${TRAIN_NOW:-MHI2_ER_VWG13_P4521_2}'" > /net/rcc/dev/shmem/version.txt
     snap > /tmp/s0
     cp $D/GEM/aabt.esd $E          # what the update itself copies
     snap > /tmp/s1
@@ -41,7 +41,97 @@ helper()
     { echo '#!/bin/sh'; echo '[ -f /tmp/sim_nochip ] && { echo "NO CHIP" > /tmp/wcp.status; exit 1; }'; echo 'echo run >> /tmp/wcp_runs; echo 57342 > /tmp/wcp.ready; echo "Apple chip ok" > /tmp/wcp.status'; } > $D/wcp_bt
 }
 st() { sh $D/wlaa_start.sh > /tmp/out 2>&1; }
-# two halves, each in a container of its own: "switches", and everything else
+# parts, each in a container of its own: "carplay", "switches", and everything else
+if [ "$1" = carplay ]; then
+A=/mnt/app/eso/aabt; R=/ramdisk/wlcp; K=/mnt/ota/aabt/pairing
+unit; echo 6 > /tmp/sim_ch; helper; sh $D/install.sh > /dev/null 2>&1
+[ ! -d $A/cp ] && ok || bad "a card without the programs installs no picture test"
+[ `ls $D/cp | wc -l` -eq 1 ] && ok || bad "this build carries no foreign program"
+progs()
+{
+    { echo '#!/bin/sh'; echo 'trap "exit 0" TERM'; echo 'n=`basename $0`; [ "$1" = -n ] && { [ -f /tmp/sim_bad_$n ] && exit 2; exit 0; }'
+      echo 'echo "$n" >> /tmp/cp_runs; cp $2 /tmp/seen_$n; ls -l $2 >> /tmp/cp_modes'
+      echo '[ "$n" = airplayd ] && [ ! -f /tmp/sim_deaf ] && echo state=listening > /ramdisk/wlcp/receiver-state'
+      echo 'while [ ! -f /tmp/sim_end_$n ]; do sleep 0.1; done'; } > $1/$2
+    chmod 755 $1/$2
+}
+for n in airplayd wlcpd wlcp-bonjour; do progs $D/cp $n; done
+{ echo '#!/bin/sh'; echo 'echo "1 proc/boot/procnto"; cat /tmp/sim_ps 2>/dev/null'; } > /bin/pidin
+{ echo '#!/bin/sh'; echo 'echo "$MDNS_DIRECTLINK_IFACE" >> /tmp/md_runs'; } > /tmp/mdnsd_sim; chmod 755 /bin/pidin /tmp/mdnsd_sim
+AABT_MDNSD=/tmp/mdnsd_sim; AABT_BT_WAIT=1; AABT_HOTSPOT_WAIT=0; AABT_STEP=0.2; export AABT_STEP AABT_MDNSD AABT_BT_WAIT AABT_HOTSPOT_WAIT
+sh $D/install.sh > /tmp/out 2>&1; [ $? -eq 0 ] && [ -x $A/cp/start.sh ] && [ -x $A/cp/airplayd ] && [ -x $A/cp/wlcpd ] && [ -x $A/cp/wlcp-bonjour ] && ok || { bad "picture test installed"; cat /tmp/out; }
+: > $A/aa_off; : > $A/cp_on
+new() { : > /tmp/sim_end_airplayd; : > /tmp/sim_end_wlcpd; if [ -f /tmp/cp_runs ]; then : > /tmp/sim_end_wlcp-bonjour; sleep 1; fi; rm -rf /tmp/wlaa* /tmp/wcp* /tmp/sim_end* /tmp/sim_bad* /tmp/sim_ps /tmp/sim_deaf /tmp/cp_runs /tmp/cp_modes /tmp/md_runs /tmp/seen_* $R
+    : > /tmp/aabt.started; { echo 'ap_config={'; echo ' SSID="My Car"'; echo ' Channel=0,3'; echo '}'; } > /tmp/uaputl.cfg; echo secret88 > /tmp/wlaa.key; echo "00:1A:7D:DA:71:13" > /tmp/wcp.bt; }
+# refused: nothing runs, no iPhone is taken, and it may be tried again
+refuse() { st; RC=$?; [ $RC -ne 0 ] && [ ! -f /tmp/cp_runs ] && [ ! -f /tmp/wcp.started ] && [ ! -f $R/receiver-ready ] && [ "`cat /tmp/wcp.ready 2>/dev/null || echo 0`" = 0 ] && ! ls $R/*.conf > /dev/null 2>&1 && grep -q "$1" /tmp/out && ok || { bad "refused: $1"; cat /tmp/out; }; }
+new; echo "99 mnt/app/eso/bin/apps/dio_manager" > /tmp/sim_ps; refuse 'over the cable is running'
+rm /tmp/sim_ps; st; [ $? -eq 0 ] && ok || { bad "tried again after the cable"; cat /tmp/out; }
+new; : > /tmp/wlaa.loaded; refuse 'uses the same port'
+new; mkdir -p /mnt/app/wlcp; refuse 'Another wireless CarPlay'; rmdir /mnt/app/wlcp
+new; rm /tmp/wlaa.key; refuse 'name or password is not known'
+new; rm /tmp/wcp.bt; refuse 'Bluetooth address is not known'
+new; echo "not an address" > /tmp/wcp.bt; refuse 'Bluetooth address is not known'
+for n in airplayd wlcpd wlcp-bonjour; do new; : > /tmp/sim_bad_$n; refuse "$n refuses its settings"; done
+new; sed 's/^CP_WIDTH=.*//' $A/unit.conf > /tmp/u; cp $A/unit.conf /tmp/u0; cp /tmp/u $A/unit.conf; refuse 'not prepared for this train'; cp /tmp/u0 $A/unit.conf
+new; sed 's/^AP_PORT=.*/AP_PORT=49152/' $A/unit.conf > /tmp/u; cp /tmp/u $A/unit.conf; refuse 'needs three ports'; cp /tmp/u0 $A/unit.conf
+# it runs
+new; st; [ $? -eq 0 ] && grep -q 'waiting for an iPhone' /tmp/out && [ -f $R/receiver-ready ] && [ "`cat /tmp/wcp.ready`" = 57342 ] && ok || { bad "receiver starts"; cat /tmp/out; }
+[ "`echo \`cat /tmp/cp_runs\``" = "airplayd wlcpd wlcp-bonjour" ] && [ "`cat /tmp/md_runs`" = uap0 ] && ok || bad "three programs and the name service"
+[ `grep -c '^-rw------- ' /tmp/cp_modes` -eq 3 ] && [ ! -f $R/wlcpd.conf ] && ok || bad "settings for root only, the password's file gone"
+for f in seen_airplayd seen_wlcp-bonjour; do grep -q '^device_id = 02:40:27:80:2B:49$' /tmp/$f && ok || { bad "device id in $f"; grep device_id /tmp/$f; }; done
+grep -q '^start_device_id = 02:40:27:80:2B:49$' /tmp/seen_wlcpd && grep -q '^wifi_ssid = "My Car"$' /tmp/seen_wlcpd && grep -q '^wifi_channel = 6$' /tmp/seen_wlcpd && ok || bad "settings of the Bluetooth part"
+grep -q secret88 /tmp/out $R/* /tmp/wcp.status 2>/dev/null && bad "password seen" || ok
+grep -q secret88 /tmp/seen_airplayd /tmp/seen_wlcp-bonjour && bad "password where it is not needed" || ok
+# only ports the car's firewall lets through
+P=`sed -n 's/^\(listen_port\|event_port\|screen_port\) = //p' /tmp/seen_airplayd`; [ "`echo $P`" = "7500 7501 49152" ] && ok || bad "TCP ports: $P"
+for v in `sed -n 's/^\(keepalive_port\|timing_port\|audio_port_base\) = //p' /tmp/seen_airplayd`; do [ $v -ge 49153 ] && [ $((v + 5)) -le 49162 ] && ok || bad "UDP port $v"; done
+grep -rq pfctl $D/cp/start.sh && bad "no firewall command" || ok
+st; [ $? -eq 0 ] && [ `wc -l < /tmp/cp_runs` -eq 3 ] && ok || bad "started once only"
+rm $R/receiver-state; sleep 1; [ ! -f $R/receiver-ready ] && ok || bad "receiver yields: no iPhone is called"
+echo state=listening > $R/receiver-state; sleep 1; [ -f $R/receiver-ready ] && ok || bad "receiver back"
+sh $D/status.sh > /tmp/out 2>&1; grep -q 'CarPlay picture test' /tmp/out && ! grep -rq secret88 $D/*.log && ok || bad "status without the password"
+sh $D/wlaa_stop.sh > /dev/null; sleep 1; [ ! -f $R/receiver-ready ] && [ "`cat /tmp/wcp.ready`" = 0 ] && ! ls $R/*.conf > /dev/null 2>&1 && grep -q 'CarPlay stopped' /tmp/wcp.status && ok || bad "stop"
+for n in airplayd wlcpd wlcp-bonjour; do kill -0 `cat $R/$n.run` 2>/dev/null && bad "$n still runs after stop" || ok; done
+for n in airplayd wlcpd wlcp-bonjour; do new; st; : > /tmp/sim_end_$n; w=0; while ! grep -q ended /tmp/wcp.status && [ $w -lt 25 ]; do sleep 0.2; w=$((w+1)); done; grep -q "$n ended" /tmp/wcp.status && [ ! -f $R/receiver-ready ] && [ "`cat /tmp/wcp.ready`" = 0 ] && ok || { bad "$n ends: all stop"; cat /tmp/wcp.status /tmp/wcp.ready; ls $R; }; done
+new; : > /tmp/sim_deaf; st; [ $? -ne 0 ] && grep -q 'does not listen' /tmp/out && ok || bad "a receiver that never listens"
+new; st; sh $D/uninstall.sh > /tmp/out 2>&1; [ $? -eq 0 ] && [ ! -d $A ] && [ ! -d $K ] && [ ! -d $R ] && ok || { bad "uninstall removes the picture test and the pairing"; cat /tmp/out; }
+for n in airplayd wlcpd wlcp-bonjour; do : > /tmp/sim_end_$n; done; : > /tmp/wcp.stop; sleep 1      # nothing is left running
+echo "aabt card, CarPlay picture: $PASS passed, $FAIL failed"
+[ $FAIL = 0 ]; exit
+fi
+if [ "$1" = trains ]; then
+A=/mnt/app/eso/aabt; C=/w/dist/aabt-step2b/aabt/units
+val() { sed -n "s/^$1=//p" $2; }
+# every train on the card: installs under its own name, starts switched off, and comes out again without a trace
+N=0
+for f in $C/*.conf; do
+    N=$((N+1)); t=`val TRAIN $f`; SIZE=`val BTSTACK_SIZE $f`
+    if [ "`val TESTED $f`" = yes ]; then [ "$t" = MHI2_ER_VWG13_P4521 ] && ok || bad "$t says it ran in a car"; continue; fi
+    TRAIN_NOW=`echo $t | sed 's/_AU\([0-9]*\)X_/_AU\1x_/; s/_VW\([0-9]*\)X_/_VW\1x_/'`_1
+    unit; sh $D/install.sh > /tmp/out 2>&1
+    [ $? -eq 0 ] && $T/cmp -s $f $A/unit.conf && [ -f $A/aa_off ] && [ ! -f $A/cp_on ] && [ ! -f $A/autostart ] && [ -f $D/backup/btstack.$t ] && grep -q "NOT TESTED" /tmp/out && ok || { bad "$TRAIN_NOW installs, all off"; cat /tmp/out; }
+    sh $D/uninstall.sh > /tmp/out 2>&1; $T/cmp -s $B $D/backup/btstack.$t && [ ! -d $A ] && [ ! -f $B.aabt-factory ] && ok || { bad "$TRAIN_NOW uninstalls"; cat /tmp/out; }
+done
+[ $N -ge 49 ] && ok || bad "only $N trains on the card"
+# an Audi A3 in full: switched on by hand, listens on the port its firewall opens
+TRAIN_NOW=MHI2_ER_AU37x_P5089_1; SIZE=1846756; unit; helper; sh $D/install.sh > /dev/null 2>&1
+: > /tmp/aabt.started; st; [ $? -ne 0 ] && grep -q "both switched off" /tmp/out && [ ! -f /tmp/mnt_args ] && ok || bad "off until switched on"
+sh $D/aa_switch.sh > /tmp/out 2>&1; [ ! -f $A/aa_off ] && ok || bad "switched on"
+st; grep -q "apport=49152" /tmp/mnt_args && grep -q "/dev/io-usb/io-usb" /tmp/mnt_args && ok || { bad "port of this train"; cat /tmp/out /tmp/mnt_args; }
+sh $D/install.sh > /tmp/out 2>&1; [ ! -f $A/aa_off ] && ok || bad "a second install keeps the choice"
+sh $D/status.sh > /tmp/out 2>&1; grep -q "MHI2_ER_AU37X_P5089, run in a car before: no" /tmp/out && ok || { bad "status names the train"; cat /tmp/out; }
+# the same card in a second car: each keeps its own backup, and gets its own back when the unit lost its copy
+CARDS=`mktemp -d`; cp -R $D/backup $CARDS/; TRAIN_NOW=MHI2_ER_VWG13_P4521_2; SIZE=1846503; unit; cp -R $CARDS/backup $D/
+sh $D/install.sh > /tmp/out 2>&1; [ $? -eq 0 ] && [ `ls $D/backup | wc -l` -eq 2 ] && [ ! -f $A/aa_off ] && ok || { bad "second car, same card"; cat /tmp/out; }
+rm -f $B.aabt-factory; sh $D/uninstall.sh > /tmp/out 2>&1; [ `wc -c < $B` -eq 1846503 ] && ok || { bad "the right car's backup"; cat /tmp/out; }
+# refused, and nothing touched
+refused() { unit; snap > /tmp/s2; sh $D/install.sh > /tmp/out 2>&1; [ $? -ne 0 ] && is /tmp/s2 && ok || { bad "$1"; cat /tmp/out; }; }
+TRAIN_NOW=MHI2_ER_VWG11_K2158_1; SIZE=1762919; refused "a train that is not on the card"
+TRAIN_NOW=MHI2_ER_AU37x_P50891_1; SIZE=1846756; refused "a longer number is another train"
+TRAIN_NOW=MHI2_ER_AU37x_P5089_1; SIZE=1846757; refused "another build of a known train"
+echo "aabt card, trains: $PASS passed, $FAIL failed"; [ $FAIL = 0 ]; exit
+fi
 if [ "$1" = switches ]; then
 A=/mnt/app/eso/aabt; unit; echo 11 > /tmp/sim_ch; helper; sh $D/install.sh > /dev/null 2>&1
 # the shared settings page: our section, through its own setter
@@ -118,7 +208,7 @@ grep -q AABT_OK $D/update_result.txt && $T/cmp -s $B $D/btstack_wrapper.sh && $T
 for f in `sed -n 's|.*"/fs/sda0/\(aabt/[^"]*\)".*|\1|p' $E`; do [ -f $CARD/$f ] && ok || bad "menu names $f"; done
 helper; sh $D/install.sh > /tmp/out 2>&1; [ $? -eq 0 ] && grep -q '^Installed' /tmp/out && ok || { bad install; cat /tmp/out; }
 $T/cmp -s $B $D/btstack_wrapper.sh && $T/cmp -s /mnt/app/eso/aabt/libaabt_probe.so $D/libaabt_probe.so && ok || bad "wrapper and library in place"
-$T/cmp -s $B.aabt-factory $D/backup/btstack && ok || bad "factory copy and card backup"
+$T/cmp -s $B.aabt-factory $D/backup/btstack.MHI2_ER_VWG13_P4521 && ok || bad "factory copy and card backup"
 $B -x 1 > /tmp/o1 2>/dev/null; $B -x 1 > /tmp/o2 2>/dev/null
 grep -q 'libaabt_probe.so on=1 args=-x 1' /tmp/o1 && grep -q 'preload= on= args=-x 1' /tmp/o2 && ok || { bad "library on the first start only"; cat /tmp/o1 /tmp/o2; }
 rm -f /tmp/aabt.started; sh $D/all_switch.sh > /dev/null; $B > /tmp/o1 2>/dev/null; grep -q 'preload= ' /tmp/o1 && ok || bad "off"
@@ -133,6 +223,8 @@ head -c 130979 /dev/zero > /sbin/io-usb; : > /tmp/sim_nomount; st; [ $? -ne 0 ] 
 rm -f /tmp/sim_nomount /tmp/mnt_args; st; [ $? -eq 0 ] && grep -q '^Android Auto: started' /tmp/out && grep -q '^Hotspot: on' /tmp/out && ! grep -q CarPlay /tmp/out && ok || { bad start; cat /tmp/out; }
 grep -q -- '-T io-usb -o ioport=0,irq=0,apif=uap0,apport=7501 /tmp/devu-wlaa.so /dev/io-usb/io-usb' /tmp/mnt_args && ok || { bad "mount options"; cat /tmp/mnt_args; }
 st; grep -q 'already running' /tmp/out && [ `wc -l < /tmp/mnt_args` -eq 1 ] && ok || bad "start twice loads once"
+echo "a phone is connected, but Android Auto has NOT started yet" > /tmp/wlaa.state
+sh $D/status.sh > /tmp/out 2>&1; grep -q 'wireless: switched on; a phone is connected, but Android Auto has NOT started yet' /tmp/out && ok || bad "status says what really runs"
 sh $D/wlaa_stop.sh > /dev/null; [ -f /tmp/wlaa.off ] && ok || bad stop
 sh $D/status.sh > /tmp/out 2>&1; grep -q 'wireless: stopped' /tmp/out && ok || bad "status stopped"
 st; grep -q 'on again' /tmp/out && [ ! -f /tmp/wlaa.off ] && [ `wc -l < /tmp/mnt_args` -eq 1 ] && ok || bad "start after stop"
@@ -146,7 +238,7 @@ sh $D/wifi_next.sh > /dev/null; [ "`cat $A/wifi_mode`" = paused ] && ok || bad "
 sh $D/wifi_mode.sh nonsense > /dev/null 2>&1; [ $? -ne 0 ] && [ "`cat $A/wifi_mode`" = normal ] && ok || bad "Wi-Fi mode refused"
 sh $D/status.sh > /tmp/out 2>&1; grep -q 'own Wi-Fi: normal' /tmp/out && ok || bad "status Wi-Fi"
 rm -rf /tmp/wlaa* /tmp/wcp* /tmp/devu-wlaa.so
-sh $D/install.sh > /tmp/out 2>&1; [ $? -eq 0 ] && $T/cmp -s $B.aabt-factory $D/backup/btstack && ok || bad "install twice"
+sh $D/install.sh > /tmp/out 2>&1; [ $? -eq 0 ] && $T/cmp -s $B.aabt-factory $D/backup/btstack.MHI2_ER_VWG13_P4521 && ok || bad "install twice"
 sh $D/uninstall.sh > /tmp/out 2>&1; [ $? -eq 0 ] && is /tmp/s0 && ok || { bad "uninstall gives back the unit as it was"; cat /tmp/out; }
 sh $D/uninstall.sh > /tmp/out 2>&1; [ $? -eq 0 ] && is /tmp/s0 && ok || bad "uninstall twice"
 # the factory copy on the unit lost: the card's is used
@@ -173,7 +265,7 @@ unit; rm $D/mib2h-wireless.msd; no "missing page section"
 unit; echo 1000 > /tmp/sim_free; no "no room"
 mv /bin/cp /bin/cp.sim
 fakecp() { { echo '#!/bin/sh'; echo 'for a; do l=$a; done'; echo "case \"\$l\" in $1) echo x > \"\$l\"; exit 1 ;; esac"; echo 'exec /bin/cp.sim "$@"'; } > /bin/cp; chmod 755 /bin/cp; }
-for c in '*/backup/btstack' '*.aabt-factory.new' '*/unit.conf.new' '*/devu-wlaa.so.new' '*/wlaa_wifi.new' '*/wlaa_hotspot.new' '*/wcp_bt.new' '*/boot.sh.new' '*/page_set.sh.new' '*/hotspot_radio.sh.new' '*/lib_app_mount.sh.new' '*/libaabt_probe.so.new' '*.aabt-new'; do
+for c in '*/backup/btstack.*' '*.aabt-factory.new' '*/unit.conf.new' '*/devu-wlaa.so.new' '*/wlaa_wifi.new' '*/wlaa_hotspot.new' '*/wcp_bt.new' '*/boot.sh.new' '*/page_set.sh.new' '*/hotspot_radio.sh.new' '*/lib_app_mount.sh.new' '*/libaabt_probe.so.new' '*.aabt-new'; do
     /bin/cp.sim /bin/cp.sim /bin/cp; unit; fakecp "$c"; no "copy fails: $c"; done
 echo "aabt card: $PASS passed, $FAIL failed"
 [ $FAIL = 0 ]

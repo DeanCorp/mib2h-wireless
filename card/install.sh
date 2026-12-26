@@ -34,13 +34,18 @@ for f in /net/rcc/dev/shmem/version.txt /dev/shmem/version.txt; do
     fi
 done
 CONF=
+T=`echo "$TRAIN" | awk '{ print toupper($0) }'`      # AU37x here, AU37X there
 for f in "$D"/units/*.conf; do
     N=`sed -n 's/^TRAIN=//p' "$f"`
-    if [ -n "$N" ]; then case "$TRAIN" in "$N"*) CONF=$f ;; esac; fi
+    if [ -n "$N" ]; then case "$T" in "$N"|"$N"_*) CONF=$f ;; esac; fi
 done
 if [ -z "$CONF" ]; then say "Not supported yet: $TRAIN. Nothing changed."; exit 1; fi
 say "Unit: $TRAIN"
+FIRST=1
+if [ -f "$A/unit.conf" ]; then FIRST=0; fi
+TESTED=no
 . "$CONF"
+BAK="$D/backup/btstack.$TRAIN"      # one card may visit several cars
 for f in libaabt_probe.so devu-wlaa.so wlaa_wifi wlaa_hotspot wcp_bt wlaa_start.sh boot.sh btstack_wrapper.sh aabt.esd lib_app_mount.sh \
     wlaa_stop.sh switch.sh wifi_mode.sh page.sh page_set.sh hotspot_switch.sh hotspot_radio.sh hotspot_new.sh hotspot_old.sh mib2h-wireless.msd mib2h-wireless.idx; do
     if [ ! -f "$D/$f" ]; then say "Missing $D/$f. Nothing changed."; exit 1; fi
@@ -60,16 +65,16 @@ fi
 
 # Backup on the card first (rule 14), checked.
 mkdir -p "$D/backup"
-if [ ! -f "$D/backup/btstack" ]; then
-    cp "$SRC" "$D/backup/btstack" 2>/dev/null
+if [ ! -f "$BAK" ]; then
+    cp "$SRC" "$BAK" 2>/dev/null
 fi
-BSZ=`wc -c < "$D/backup/btstack" 2>/dev/null | sed 's/ //g'`
+BSZ=`wc -c < "$BAK" 2>/dev/null | sed 's/ //g'`
 if [ "$BSZ" != "$BTSTACK_SIZE" ]; then
     say "Could not back up btstack to the card ($BSZ bytes). Nothing changed."
-    rm -f "$D/backup/btstack"
+    rm -f "$BAK"
     exit 1
 fi
-say "Backup on the card: $D/backup/btstack ($BSZ bytes)"
+say "Backup on the card: $BAK ($BSZ bytes)"
 
 FREE=`free_kb $APP_MOUNT`
 if [ -z "$FREE" ] || [ "$FREE" -lt 4096 ]; then
@@ -104,6 +109,15 @@ if ! put "$CONF" unit.conf; then PUT=0; fi
 for f in devu-wlaa.so wlaa_wifi wlaa_hotspot wcp_bt wlaa_start.sh boot.sh lib_app_mount.sh wlaa_stop.sh switch.sh wifi_mode.sh page.sh page_set.sh hotspot_switch.sh hotspot_radio.sh hotspot_new.sh hotspot_old.sh libaabt_probe.so; do
     if [ $PUT -eq 1 ] && ! put "$D/$f" $f; then PUT=0; fi
 done
+# CarPlay's picture (step 2): only when its three programs are on this card.
+if [ $PUT -eq 1 ] && [ -f "$D/cp/airplayd" ] && [ -f "$D/cp/wlcpd" ] && [ -f "$D/cp/wlcp-bonjour" ]; then
+    mkdir -p "$A/cp"
+    for f in airplayd wlcpd wlcp-bonjour start.sh; do
+        if [ $PUT -eq 1 ] && ! put "$D/cp/$f" cp/$f; then PUT=0; fi
+    done
+else rm -rf "$A/cp"; fi
+# A train no car has run yet starts with everything switched off.
+if [ $PUT -eq 1 ] && [ "$TESTED" != yes ] && [ $FIRST -eq 1 ]; then : > "$A/aa_off" || PUT=0; fi
 if [ $PUT -eq 0 ]; then
     undo; say "Copying the test files failed. The Bluetooth program was not changed."; exit 1
 fi
@@ -130,5 +144,9 @@ cp "$D/btstack_wrapper.sh" "$B.aabt-new" && chmod 755 "$B.aabt-new" &&
 sync
 sh "$A/page.sh"
 say "Installed. Restart the unit (hold the volume knob) before using Start in the menu."
+if [ "$TESTED" != yes ]; then
+    say "NOT TESTED in a car with this firmware: it was only compared with the tested one."
+    say "Android Auto and CarPlay are off. Switch one on (green menu > Wireless), restart, then START."
+fi
 say "Then: settings page > Wireless, or green menu > Wireless."
 exit 0
