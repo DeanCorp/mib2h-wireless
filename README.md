@@ -26,7 +26,7 @@ State 2026-12-26. "Golf" is the only car so far, `MHI2_ER_VWG13_P4521`.
 | Coming back after a drop | not reliable: see [Known problems](#known-problems) |
 | Pausing the car's own Wi-Fi, new hotspot name and password, channel and width | built, not proven in a car |
 | 48 other trains | prepared from their firmware, no car yet |
-| Wireless CarPlay | no picture. Step 1, the talk over Bluetooth, is on the card; the Golf's Apple chip answers, no iPhone has tried it. Step 2, the picture: only the start script is ready, its receiver is not on the card |
+| Wireless CarPlay | no picture. Step 1, the talk over Bluetooth, is on the card; the Golf's Apple chip answers, no iPhone has tried it. Step 2, the picture: our start script and its tests are built. The receiver, three programs from [chrzanowy's project](https://github.com/chrzanowy/mhi2-wireless-carplay), is not built yet, so it is not on the card |
 
 ## Which cars
 
