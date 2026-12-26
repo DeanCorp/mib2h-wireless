@@ -1,4 +1,4 @@
-# Reference projects for native wireless (checked 2026-12-24)
+# Reference projects for native wireless (checked 2026-12-26)
 
 ## Android Auto (what this branch is for)
 
@@ -55,13 +55,37 @@ Owner, 2026-12-24: support wireless CarPlay soon if the Android Auto test works;
 | Project | Licence | State | Useful for |
 |---|---|---|---|
 | [tomasz-twardzicki/MHI2-Carplay-Maps](https://github.com/tomasz-twardzicki/MHI2-Carplay-Maps) | GPL-3.0 | wireless releases (v1.6.x, v1.7.0-e) run in a car on `MU1367`, **our firmware** | the closest match. v1.6.x uses closed parts from omonob: check every file's source before using it |
-| [chrzanowy/mhi2-wireless-carplay](https://github.com/chrzanowy/mhi2-wireless-carplay) | GPL-3.0 | daily use on `P4512_1` (`MU1161`); its `MU1367` profile hasn't run in a car | own receiver with full source, one profile folder per firmware. **Our `iap2/` folder is copied from it.** It says `P4521` has the same `btstack` and interface as its `K4525_1` profile. **Chosen for step 2** (why: `PORTING.md`) |
+| [chrzanowy/mhi2-wireless-carplay](https://github.com/chrzanowy/mhi2-wireless-carplay) | GPL-3.0 | daily use on `P4512_1` (`MU1161`); its own `MU1367` profile hasn't run in a car, but tomasz-twardzicki's port of the same receiver has (one `K4525` car) | own receiver with full source, one profile folder per firmware. **Our `iap2/` folder is copied from it.** It says `P4521` has the same `btstack` and interface as its `K4525_1` profile. **Chosen for step 2** (why: `PORTING.md`) |
+| [devkapa/mib2-wireless-carplay](https://github.com/devkapa/mib2-wireless-carplay) | GPL-3.0 plus an exception for the Helix decoder and the unit's own libraries | runs in one VW, `K4525` (`MU1367`): picture, sound, touch, Siri, wheel keys, song title | a small receiver that hands picture and sound to the **factory** `libairplay.so`; the second choice, and a check on ours |
+| [CorsairCat/mhi2-pcm4-carplay-alt-cluster](https://github.com/CorsairCat/mhi2-pcm4-carplay-alt-cluster) | GPL-3.0 | cars on Porsche `K0816`, `P1101`, `P1502`, `P0816`, `K5186_1`; `K5126_1` by cable only | our Porsche trains |
+| [elibosley/mib2-carplay-cluster](https://github.com/elibosley/mib2-carplay-cluster) | GPL-3.0 | chrzanowy's receiver ported to `K3342_1` (`MU1427`, 800x480, no AID); reported working in the car 2026-12-20: picture, touch, sound, calls | our `K3342`; which of two iPhones goes first; right-hand drive |
 | [emotional-lau/Audi-MHI2-Wireless-CarPlay](https://github.com/emotional-lau/Audi-MHI2-Wireless-CarPlay) | GPL-3.0 | car-tested on Audi `P0916`, 3 h 23 min without a drop | uses the factory CarPlay receiver over the car's hotspot; steps aside for a cable; stays stock when `/dev/ooc/startup` isn't normal |
 | [tayler-king/r8-wireless-carplay](https://github.com/tayler-king/r8-wireless-carplay) | GPL-3.0 | runs on Audi R8 `P5099` | hotspot and Bluetooth hand-off |
 | [luka-dev/mib2q-carplay-rgi](https://github.com/luka-dev/mib2q-carplay-rgi) | GPL-3.0 | runs on MHI2Q | the protocol stages (other unit type) |
 | [chefranov/mhi2-au37x-carplay](https://github.com/chefranov/mhi2-au37x-carplay) | own terms, read first | opt-in beta on Audi A3 and Q2 | ideas for the A3 |
 | [omonob/VW-MHI2-Wireless-Carplay-Maps](https://github.com/omonob/VW-MHI2-Wireless-Carplay-Maps) | GPL-3.0 label, no source | public experimental release | its documents only, never its binaries |
 | [joeyQuery/MHI2-wirelessCarPlay](https://github.com/joeyQuery/MHI2-wirelessCarPlay) | none | says it doesn't work end to end yet | its notes only: where the factory CarPlay is tied to the cable (`/dev/ipod0`, and `mdnsd` to `carplay0`) |
+
+Which part we take from which project, and in what order: [PARTS.md](PARTS.md).
+
+Read 2026-12-26 (source only, nothing built or run):
+
+- **Firewall: the projects whose rules we read open their own ports.** chrzanowy (TCP 5000, 5001, 6030, 6031, 7001) and devkapa
+  (TCP 5100, TCP and UDP 47000-47031) insert pass rules for `uap0` above the factory block line until the next restart;
+  luka-dev's profiles do the same on MHI2Q. We change no rule, which is why 39 trains would need a one-port receiver. No project we read has one.
+- **chrzanowy's receiver has run in cars on three firmwares:** `P4512_1` (its own), `K4525` (tomasz-twardzicki) and `K3342_1`
+  (elibosley, its issue 2). No report on `P4521` itself.
+- **devkapa's way fits our trains on paper.** The 19 factory functions we looked for in `libairplay.so` (picture, sound,
+  Apple-chip sign-in) are present in all 49 trains on our card. Present is not the same as working: only `K4525` was tried.
+- **Take no code from luka-dev's `wireless/vendor/carplay/sdk/`:** those are Apple's own files under Apple's MFi terms, not GPL
+  (its `NOTICE.md` says so). CorsairCat builds on luka-dev, so check each file there too. Software Apple identities: not for us.
+- **For tests without a car:** [devkapa/mhi2-emulator](https://github.com/devkapa/mhi2-emulator) (GPL-2.0 or later) runs the unit's
+  software from your own firmware with a simulated CarPlay phone. A real iPhone can't connect to it.
+- **Outside VW/Audi:** [boa-z/rt-carplay](https://github.com/boa-z/rt-carplay) (GPL-3.0 or later, portable C receiver with a
+  simulator) and [aurimelisprojects/nbt-wireless](https://github.com/aurimelisprojects/nbt-wireless) (BMW NBT, own terms, ideas
+  only). Useful to compare the protocol; the unit's picture, sound and Bluetooth parts would still have to be ours.
+- Problems reported there to test for: Bluetooth trusted list empty after a night (tomasz-twardzicki), hotspot channel moving
+  after the start, a tap taken as a long press, about 20 frames/s over Wi-Fi.
 
 What CarPlay shares with Android Auto, so build it once: the Bluetooth wrapper, the hotspot details, the firewall
 opening, the list of allowed phones, and the green-menu switches. Only one library can own `btstack`, so both services
