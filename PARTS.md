@@ -1,6 +1,6 @@
 # CarPlay: the best part from each project
 
-Read 2026-12-26, source only: nothing here has been built or run by us. Projects and licences: `REFERENCES.md`.
+Read 2026-12-26. Built at the desk the same day: chrzanowy's three programs (see Order, 1). Nothing has been in a car. Projects and licences: `REFERENCES.md`.
 The copies we read are kept locally in `mibtoolbox/research/wireless-refs/`, never in this repo.
 
 **How to combine them:** one base, with better parts put into it. The projects can't be installed side by side: each
@@ -38,7 +38,8 @@ same is only known where a car ran it: `P4512_1`, `K4525`, `K3342_1` for chrzano
 ## Ports
 
 chrzanowy wants 5 TCP and 9 UDP ports. The 10 trains that open TCP 7500, 7501, 49152 and UDP 49153-49162 have room for
-control, events, picture (TCP) and for sound, timing and keep-alive (8 UDP). mDNS uses its own port: not proven yet. No room for the
+control, events, picture (TCP) and for sound, timing and keep-alive (8 UDP). Sound also needs the menu part: the unit keeps a
+sound connection silent until its menu software has granted it (`airplayd/IPC.md`, "Audio source"). So does touch. mDNS uses its own port: not proven yet. No room for the
 data link (4th TCP: song, route) or the cluster map (5th). The other 39 have one TCP port. Two ways out:
 
 1. open the ports on the hotspot until the next restart, as chrzanowy and devkapa do. Works for all 49. Needs the owner's yes (rule 6);
@@ -46,9 +47,10 @@ data link (4th TCP: song, route) or the cluster map (5th). The other 39 have one
 
 ## Order
 
-1. Build the base unchanged and run its own tests. This is what every later change is compared with.
+1. **Built 2026-12-26** from a1b9937, unchanged, without network: `airplayd`, `wlcpd`, `wlcp-bonjour` are byte for byte the ones
+   chrzanowy publishes. All three accept the settings our `card/cp/start.sh` writes, `airplayd` also with sound switched on.
 2. Set it to our ports and our `.conf` files; join it to our Bluetooth service and `card/cp/start.sh`.
 3. Add the factory-library output for picture and sound as a second choice, one switch, off.
-4. First car: `P4521` with an iPhone. Picture and sound, then touch and menu.
+4. First car: `P4521` with an iPhone. Picture first; sound and touch once chrzanowy's menu part is on the card.
 5. Tap guard, two iPhones, 20 MHz comparison.
 6. Audi and Porsche menu part, then their first cars.
