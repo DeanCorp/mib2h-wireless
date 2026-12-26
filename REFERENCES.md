@@ -66,6 +66,8 @@ Owner, 2026-12-24: support wireless CarPlay soon if the Android Auto test works;
 | [omonob/VW-MHI2-Wireless-Carplay-Maps](https://github.com/omonob/VW-MHI2-Wireless-Carplay-Maps) | GPL-3.0 label, no source | public experimental release | its documents only, never its binaries |
 | [joeyQuery/MHI2-wirelessCarPlay](https://github.com/joeyQuery/MHI2-wirelessCarPlay) | none | says it doesn't work end to end yet | its notes only: where the factory CarPlay is tied to the cable (`/dev/ipod0`, and `mdnsd` to `carplay0`) |
 
+Which part we take from which project, and in what order: [PARTS.md](PARTS.md).
+
 Read 2026-12-26 (source only, nothing built or run):
 
 - **Firewall: the projects whose rules we read open their own ports.** chrzanowy (TCP 5000, 5001, 6030, 6031, 7001) and devkapa
