@@ -49,6 +49,10 @@ data link (4th TCP: song, route) or the cluster map (5th). The other 39 have one
 
 1. **Built 2026-12-26** from a1b9937, unchanged, without network: `airplayd`, `wlcpd`, `wlcp-bonjour` are byte for byte the ones
    chrzanowy publishes. All three accept the settings our `card/cp/start.sh` writes, `airplayd` also with sound switched on.
+   Its tests at the desk (Linux container, no network): `wlcpd` 3199 checks, pairing 512, shared code 77, `wlcp-bonjour` 97, the
+   Bluetooth library: 0 failed. `airplayd`: 14 suites passed, 4 skipped (they need ffmpeg and harbour-sailplay). Sound relay and
+   cluster producer: skipped (ffmpeg). His unit scripts: 810 checks passed, 70 failed. Part of that is our container (a helper not
+   built, no git); the rest is not explained. We use our own scripts, so run his tests on a Mac before taking any script from him.
 2. Set it to our ports and our `.conf` files; join it to our Bluetooth service and `card/cp/start.sh`.
 3. Add the factory-library output for picture and sound as a second choice, one switch, off.
 4. First car: `P4521` with an iPhone. Picture first; sound and touch once chrzanowy's menu part is on the card.
