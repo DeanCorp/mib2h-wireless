@@ -11,7 +11,7 @@ A=/mnt/app/eso/aabt
 if [ -f $A/unit.conf ]; then
     . $A/unit.conf
     echo "train: $TRAIN, run in a car before: ${TESTED:-no}"
-    echo "Android Auto: `if [ -f $A/aa_off ]; then echo off; else echo on; fi`, CarPlay step 1: `if [ -f $A/cp_on ]; then echo on; else echo off; fi`, start by itself: `if [ -f $A/autostart ]; then echo on; else echo off; fi`"
+    echo "Android Auto: `if [ -f $A/aa_off ]; then echo off; else echo on; fi`, CarPlay: `if [ -f $A/cp_on ]; then echo on; else echo off; fi`, start by itself: `if [ -f $A/autostart ]; then echo on; else echo off; fi`"
 fi
 if [ -f /tmp/wlaa.boot ]; then echo "at this start: `sed -n 1p /tmp/wlaa.boot`"; cp /tmp/wlaa.boot "$D/wlaa_boot_tmp.log" 2>/dev/null; fi
 if [ -f $A/wlaa_hotspot ]; then
@@ -20,6 +20,10 @@ fi
 if [ -f /tmp/wlaa_hotspot.log ]; then
     cp /tmp/wlaa_hotspot.log "$D/wlaa_hotspot_tmp.log" 2>/dev/null
     echo "--- hotspot:"; tail -3 /tmp/wlaa_hotspot.log
+fi
+if [ -f $A/cp/menu.sh ]; then
+    echo "CarPlay's menu part: `if sh $A/cp/menu.sh runs; then echo running; elif sh $A/cp/menu.sh loaded; then echo "added, restart the unit"; else echo "not added"; fi`; it says: `sed -n 's/^state=//p' /ramdisk/wlcp/hmi/state 2>/dev/null`"
+    for f in hmi.log hmi.log.1; do if [ -f /mnt/ota/aabt/menu/$f ]; then cp /mnt/ota/aabt/menu/$f "$D/cp_menu_$f" 2>/dev/null; fi; done
 fi
 if [ -d /ramdisk/wlcp ]; then            # CarPlay's picture; the settings are never copied
     echo "--- CarPlay picture test: `cat /tmp/wcp.status 2>/dev/null`"

@@ -43,11 +43,12 @@ if [ -z "$CONF" ]; then say "Not supported yet: $TRAIN. Nothing changed."; exit 
 say "Unit: $TRAIN"
 FIRST=1
 if [ -f "$A/unit.conf" ]; then FIRST=0; fi
-TESTED=no
+TESTED=no; CP_MENU=
 . "$CONF"
 BAK="$D/backup/btstack.$TRAIN"      # one card may visit several cars
 for f in libaabt_probe.so devu-wlaa.so wlaa_wifi wlaa_hotspot wcp_bt wlaa_start.sh boot.sh btstack_wrapper.sh aabt.esd lib_app_mount.sh \
-    wlaa_stop.sh switch.sh wifi_mode.sh page.sh page_set.sh hotspot_switch.sh hotspot_radio.sh hotspot_new.sh hotspot_old.sh mib2h-wireless.msd mib2h-wireless.idx; do
+    wlaa_stop.sh switch.sh wifi_mode.sh page.sh page_set.sh hotspot_switch.sh hotspot_radio.sh hotspot_new.sh hotspot_old.sh mib2h-wireless.msd mib2h-wireless.idx \
+    cp/menu.sh cp/lsd_jar.sh; do
     if [ ! -f "$D/$f" ]; then say "Missing $D/$f. Nothing changed."; exit 1; fi
 done
 
@@ -76,9 +77,11 @@ if [ "$BSZ" != "$BTSTACK_SIZE" ]; then
 fi
 say "Backup on the card: $BAK ($BSZ bytes)"
 
+PICTURE=0
+if [ -n "$CP_MENU" ] && [ -f "$D/cp/airplayd" ] && [ -f "$D/cp/wlcpd" ] && [ -f "$D/cp/wlcp-bonjour" ] && [ -f "$D/cp/menu/$CP_MENU.jar" ]; then PICTURE=1; fi
 FREE=`free_kb $APP_MOUNT`
-if [ -z "$FREE" ] || [ "$FREE" -lt 4096 ]; then
-    say "Only ${FREE:-?} KB free on $APP_MOUNT (4096 needed). Nothing changed."
+if [ -z "$FREE" ] || [ "$FREE" -lt 6144 ]; then
+    say "Only ${FREE:-?} KB free on $APP_MOUNT (6144 needed). Nothing changed."
     exit 1
 fi
 if ! mount -uw "$APP_MOUNT" 2>/dev/null; then say "Cannot remount $APP_MOUNT read-write. Nothing changed."; exit 1; fi
@@ -109,13 +112,17 @@ if ! put "$CONF" unit.conf; then PUT=0; fi
 for f in devu-wlaa.so wlaa_wifi wlaa_hotspot wcp_bt wlaa_start.sh boot.sh lib_app_mount.sh wlaa_stop.sh switch.sh wifi_mode.sh page.sh page_set.sh hotspot_switch.sh hotspot_radio.sh hotspot_new.sh hotspot_old.sh libaabt_probe.so; do
     if [ $PUT -eq 1 ] && ! put "$D/$f" $f; then PUT=0; fi
 done
-# CarPlay's picture (step 2): only when its three programs are on this card.
-if [ $PUT -eq 1 ] && [ -f "$D/cp/airplayd" ] && [ -f "$D/cp/wlcpd" ] && [ -f "$D/cp/wlcp-bonjour" ]; then
+# CarPlay's picture (step 2): only when its programs are on this card, on trains they were made for.
+if [ $PUT -eq 1 ] && [ $PICTURE -eq 1 ]; then
     mkdir -p "$A/cp"
-    for f in airplayd wlcpd wlcp-bonjour start.sh; do
+    for f in airplayd wlcpd wlcp-bonjour start.sh menu.sh lsd_jar.sh; do
         if [ $PUT -eq 1 ] && ! put "$D/cp/$f" cp/$f; then PUT=0; fi
     done
-else rm -rf "$A/cp"; fi
+    if [ $PUT -eq 1 ] && ! put "$D/cp/menu/$CP_MENU.jar" cp/menu.jar; then PUT=0; fi
+elif [ $PUT -eq 1 ] && [ -d "$A/cp" ]; then
+    if sh "$D/cp/menu.sh" off && mount -uw "$APP_MOUNT" 2>/dev/null; then rm -rf "$A/cp"
+    else say "CarPlay's menu part could not be taken away: uninstall, then install again."; fi
+fi
 # A train no car has run yet starts with everything switched off.
 if [ $PUT -eq 1 ] && [ "$TESTED" != yes ] && [ $FIRST -eq 1 ]; then : > "$A/aa_off" || PUT=0; fi
 if [ $PUT -eq 0 ]; then
@@ -142,7 +149,12 @@ cp "$D/btstack_wrapper.sh" "$B.aabt-new" && chmod 755 "$B.aabt-new" &&
     grep -q "aabt" "$B.aabt-new" && mv "$B.aabt-new" "$B" || {
     undo; say "Wrapper not installed: the factory btstack stays in place."; exit 1; }
 sync
+# The menu part again, when CarPlay was on already: it may be a newer one.
+if [ $PICTURE -eq 1 ] && [ -f "$A/cp_on" ]; then
+    if ! sh "$A/cp/menu.sh" on; then say "CarPlay's menu part was not added: switch CarPlay off and on."; fi
+fi
 sh "$A/page.sh"
+if [ $PICTURE -eq 1 ]; then say "CarPlay's picture test is on this unit, switched off until you switch CarPlay on."; fi
 say "Installed. Restart the unit (hold the volume knob) before using Start in the menu."
 if [ "$TESTED" != yes ]; then
     say "NOT TESTED in a car with this firmware: it was only compared with the tested one."

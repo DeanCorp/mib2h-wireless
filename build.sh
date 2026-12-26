@@ -7,6 +7,7 @@ ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT"
 mkdir -p build
 sh tests/guards.sh
+bash tests/lsd_jar_test.sh | tail -1
 cc -Wall -Wextra -o build/aabt_host_test aabt_host_test.c -lpthread
 build/aabt_host_test; rm -f /tmp/aabt.log
 bash wlaa_test.sh build/wlaa_test & HOST=$!    # beside the cross build
@@ -41,6 +42,16 @@ mkdir -p "$OUT/aabt/GEM"
 cp -R card/. "$OUT/aabt/"; mv "$OUT/aabt/aabt.esd" "$OUT/aabt/GEM/aabt.esd"
 cp "$OUT/aabt/GEM/aabt.esd" scripts/lib_app_mount.sh build/aabt/libaabt_probe.so build/aabt/devu-wlaa.so build/aabt/wlaa_wifi build/aabt/wlaa_hotspot build/aabt/wcp_bt "$OUT/aabt/"
 cp page/mib2h-wireless.* "$OUT/aabt/"
+cp scripts/lsd_jar.sh "$OUT/aabt/cp/"
+# CarPlay's receiver (menu/README.md): only when its folder is given. None of these files is in this repository.
+ZIP=aabt-step2b
+if [ -n "${RECEIVER:-}" ]; then
+    (cd "$RECEIVER" && shasum -a 256 -c "$ROOT/menu/receiver.sha256")
+    cp "$RECEIVER/airplayd" "$RECEIVER/wlcpd" "$RECEIVER/wlcp-bonjour" "$OUT/aabt/cp/"
+    mkdir -p "$OUT/aabt/cp/menu"; cp build/menu/eu.jar build/menu/us.jar "$OUT/aabt/cp/menu/"
+    cp -R "$RECEIVER/LICENSES" "$OUT/aabt/cp/LICENSES"; cp menu/SOURCE.txt "$OUT/aabt/cp/LICENSES/"
+    ZIP=mib2h-wireless-carplay-test
+fi
 # the page's index is made by mib-settings' own tool: the one in page/ must be what it makes now
 MSET=${MSET_REPO:-$ROOT/../mib-settings}
 if [ -f "$MSET/tools/msd.py" ]; then
@@ -62,5 +73,5 @@ docker run --rm --platform linux/amd64 -v "$ROOT":/w:ro mib-unit-sim:3 sh /w/car
 docker run --rm --platform linux/amd64 -v "$ROOT":/w:ro mib-unit-sim:3 sh /w/card_test.sh
 wait $SW; wait $CPT; wait $TRN
 wait $HOT; wait $WCP
-(cd "$OUT" && rm -f ../aabt-step2b.zip && zip -qr -X ../aabt-step2b.zip . -x '*.DS_Store')
-ls -l "$OUT/aabt" dist/aabt-step2b.zip
+(cd "$OUT" && rm -f "../$ZIP.zip" && zip -qr -X "../$ZIP.zip" . -x '*.DS_Store')
+ls -l "$OUT/aabt" "dist/$ZIP.zip"

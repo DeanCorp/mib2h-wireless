@@ -76,6 +76,19 @@ for r in ../mib-settings ../mib-cluster-map ../mibtoolbox/release/repo; do
     done
 done
 
+# rule 13: one script changes the start of the unit's menu software, on trains with both facts only
+grep -rlE 'lsd\.sh' card --include='*.sh' | grep -vE '^card/cp/(menu|start)\.sh$|^card/(un)?install\.sh$|^card/switch\.sh$' && bad "another script names lsd.sh (rule 13)"
+grep -rnE '(>|mv|cp|sed -i)[^|;#]*lsd\.sh( |"|$)' card --include='*.sh' && bad "lsd.sh is changed outside scripts/lsd_jar.sh (rule 13)"
+for f in card/units/*.conf; do
+    M=$(sed -n 's/^CP_MENU=//p' "$f"); Z=$(sed -n 's/^LSD_SIZE=//p' "$f")
+    case "$M:$Z" in :) ;; eu:5[0-9][0-9][0-9][0-9][0-9][0-9][0-9]|us:5[0-9][0-9][0-9][0-9][0-9][0-9][0-9]) ;; *) bad "$f: CP_MENU and LSD_SIZE go together (rule 13)" ;; esac
+    if [ -n "$M" ] && ! grep -q '^AP_PORT=7501$' "$f"; then bad "$f: the picture needs the three open ports (rule 3)"; fi
+done
+[ "$(grep -l '^CP_MENU=' card/units/*.conf | wc -l | sed 's/ //g')" = 10 ] || bad "10 trains have a menu part: change menu/README.md and the README too (rule 13)"
+for f in scripts/lsd_jar.sh tests/lsd_jar_test.sh; do
+    r=../mibtoolbox/release/repo; if [ -f "$r/$f" ] && ! cmp -s "$r/$f" "$f"; then echo "NOTE: $f differs from $r"; fi
+done
+
 python3 -I tests/exe_check_test.py || bad "the program check's own test"
 echo "guards: $FAILS failed"
 [ "$FAILS" -eq 0 ]

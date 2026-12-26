@@ -2,13 +2,13 @@
 # Wireless CarPlay, step 2 (TEST ONLY): the picture. Starts three programs of
 # chrzanowy/mhi2-wireless-carplay (GPL-3.0-or-later) with settings of our own:
 #   wlcpd         the talk over Bluetooth (in place of our wcp_bt of step 1)
-#   airplayd      the receiver: pairing and picture; no sound yet
+#   airplayd      the receiver: pairing, picture, sound, microphone, touch
 #   wlcp-bonjour  says on the hotspot where the receiver is
 # No firewall rule is changed: the receiver uses the only ports the car's firewall
 # lets phones on its hotspot reach: TCP 7500 7501 49152, UDP 49153-49162. Android
 # Auto needs 7501 too, so for now it is one or the other until a restart.
 # One program ends: all are stopped, and no iPhone is taken until a restart.
-# Memory: /ramdisk/wlcp (settings, logs). Kept: /mnt/ota/aabt/pairing.
+# Memory: /ramdisk/wlcp (settings, logs). Kept: /mnt/ota/aabt/pairing and menu.
 # start.sh        start and say how it went
 # start.sh watch  the watcher, started by the first
 PATH=$PATH:/proc/boot:/bin:/usr/bin:/usr/sbin:/sbin:/mnt/app/armle/bin:/mnt/app/armle/usr/bin
@@ -55,6 +55,10 @@ if [ -f /tmp/wlaa.loaded ]; then no "Android Auto over Wi-Fi is loaded and uses 
 if [ -z "$CP_WIDTH" ]; then no "CarPlay's picture is not prepared for this train."; fi
 if [ "$AP_PORT" != 7501 ]; then no "CarPlay's picture needs three ports, and this train's firewall opens one."; fi
 for n in airplayd wlcpd wlcp-bonjour; do if [ ! -f $C/$n ]; then no "Program $n is missing: install again."; fi; done
+if ! sh $C/menu.sh runs; then
+    if sh $C/menu.sh loaded; then no "CarPlay's menu part is new: restart the unit first."; fi
+    no "CarPlay's menu part is missing: switch CarPlay off and on, then restart the unit."
+fi
 pidin -f an > /tmp/wcp.ps 2>/dev/null
 if ! grep -q '[a-z]' /tmp/wcp.ps; then no "The list of running programs is not readable."; fi
 if grep -q dio_manager /tmp/wcp.ps; then no "CarPlay over the cable is running: unplug the phone, wait a minute, start again."; fi
@@ -79,6 +83,8 @@ ID=`awk 'function x(c, t) { return substr(t, index("0123456789ABCDEF", c), 1) }
 if [ -z "$ID" ]; then no "The car's Bluetooth address is not known. Restart the unit and try again."; fi
 BT=`cat /tmp/wcp.bt`
 
+sh $C/menu.sh log
+
 who() { echo "name = MIB2H Wireless"; }
 {   who; echo "model = MIB2H"; echo "manufacturer = mib2h-wireless"
     echo "serial = WL`echo $BT | sed 's/://g'`"; echo "firmware = 1.0"; echo "hardware = MIB2H"; echo "language = en"
@@ -96,7 +102,9 @@ who() { echo "name = MIB2H Wireless"; }
     echo "main_width = $CP_WIDTH"; echo "main_height = $CP_HEIGHT"; echo "main_width_mm = $CP_WIDTH_MM"; echo "main_height_mm = $CP_HEIGHT_MM"
     echo "main_primary_input = 1"; echo "main_features = 8"; echo "hid_knob = no"; echo "keyframe_min_ms = 100"
     echo "video_backend = nvss"; echo "video_dmdt = yes"; echo "request_ui_on_record = yes"
-    echo "audio_sink = none"; echo "mic_source = none"; echo "cluster_enable = no"; echo "second_screen_path ="
+    echo "main_fps = 30"; echo "feature_view_areas = yes"
+    echo "audio_sink = nvaudio"; echo "mic_source = nvaudio"; echo "cluster_enable = no"
+    echo "prio_main = 13"; echo "prio_video = 0"; echo "prio_audio_writer = 0"; echo "prio_audio_reader = 0"; echo "second_screen_path ="
     echo "tune_path ="; echo "stats_log_path = $R/airplayd-stats.log"; echo "log_path = $R/airplayd.log"
     echo "pi_file = $K/pi"; echo "pk_file = $K/pk.hex"; echo "ltsk_file = $K/ltsk"; echo "peers_file = $K/peers"
     echo "phones_path ="; echo "forget_pending_path ="; echo "policy_path ="

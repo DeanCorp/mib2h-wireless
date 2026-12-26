@@ -1,6 +1,6 @@
 # mib2h-wireless: wireless Android Auto and CarPlay for MIB2 High
 
-**TEST STAGE.** Wireless Android Auto works in one car. Wireless CarPlay has no picture yet.
+**TEST STAGE.** Wireless Android Auto works in one car. Wireless CarPlay with picture and sound is built for 10 trains, but **has never run in a car**.
 
 **For MIB2 High / MIB2.5 High only (Harman).** The firmware name must start with `MHI2_`. Not for
 MIB1, MIB2 Standard, MIB3 or `MHI2Q_`. It activates nothing: Android Auto or CarPlay must already
@@ -26,7 +26,8 @@ State 2026-12-26. "Golf" is the only car so far, `MHI2_ER_VWG13_P4521`.
 | Coming back after a drop | not reliable: see [Known problems](#known-problems) |
 | Pausing the car's own Wi-Fi, new hotspot name and password, channel and width | built, not proven in a car |
 | 48 other trains | prepared from their firmware, no car yet |
-| Wireless CarPlay | no picture. Step 1, the talk over Bluetooth, is on the card; the Golf's Apple chip answers, no iPhone has tried it. Step 2, the picture: our start script and its tests are built. The receiver, three programs from [chrzanowy's project](https://github.com/chrzanowy/mhi2-wireless-carplay), is not built yet, so it is not on the card |
+| Wireless CarPlay: picture, sound, touch | built for 10 trains from [chrzanowy's project](https://github.com/chrzanowy/mhi2-wireless-carplay), **no car yet**. Tested only on a computer, with a made-up iPhone. In the Golf the unit's Apple chip answers |
+| Wireless CarPlay on the other 39 trains | only the talk over Bluetooth: no picture |
 
 ## Which cars
 
@@ -48,8 +49,8 @@ Not listed? [PORTING.md](PORTING.md) says which trains can't work, which may lat
 
 ## Install and first start
 
-There is no download yet: whoever has access to this repository builds the card with `bash build.sh`
-([CONTRIBUTING.md](CONTRIBUTING.md)), which makes `dist/aabt-step2b.zip`.
+There is no release yet. Test cards go to testers directly; developers build one with `bash build.sh`
+([CONTRIBUTING.md](CONTRIBUTING.md)). For CarPlay, see [Testing CarPlay](#testing-carplay) after step 2.
 
 1. **Card.** Copy everything in the zip to the root of a FAT32 card that has no other package's `metainfo2.txt`.
    Put it in the car: the update starts by itself (`aabt/update_result.txt` ends with "AABT_OK").
@@ -65,6 +66,31 @@ There is no download yet: whoever has access to this repository builds the card 
 7. Afterwards: green menu > Wireless > "1. Status and log to card".
 
 After every restart of the unit press Start again, unless you switched on "Start by itself".
+
+## Testing CarPlay
+
+**It has never run in a car.** Test only while parked, and keep the card: it can undo everything.
+
+You need an iPhone, CarPlay that already works with a cable, and one of these trains: VW `P4521`, `P3659` (USA), `P0841`,
+`P1102` (China); Skoda `P4518`, `P4526`; SEAT `K4522`, `P4193`, `P4517`, `P4709`. No other wireless CarPlay may be installed.
+
+1. Do steps 1 and 2 above.
+2. Green menu > Wireless > WirelessSettings > "2. Android Auto": **off**. Only one of the two can run for now.
+3. Same menu, "3. CarPlay (test)": **on**. This also adds CarPlay's part to the unit's menu software.
+4. Restart the unit (hold the volume knob).
+5. iPhone: unplug the cable. Settings > General > CarPlay: forget this car. Settings > Bluetooth: forget the car. Then pair it again.
+   Bluetooth and Wi-Fi on, phone unlocked.
+6. Green menu > Wireless > "2. Start". It should end with "The receiver listens, waiting for an iPhone".
+7. Say yes to questions about CarPlay on the iPhone and on the unit. Wait two minutes.
+8. Whatever happens: green menu > Wireless > "1. Status and log to card".
+
+Please report: train, iPhone model and iOS version, and for each of these yes or no: picture, touch, music, navigation voice, Siri, a call,
+and does it come back after a restart. Send the files `aabt/*.log` and `aabt/install.log`. They hold no password. They may hold
+addresses of your phone or car, so send them privately, not in a public post. Never send the folder `backup`.
+
+If the unit's screen is odd after step 4: switch "3. CarPlay (test)" off and restart. If its menus don't come up at all, tell us before you
+try anything else: then it has to be undone over SSH. Its author reports using this part daily, on another
+firmware.
 
 ## Known problems
 
@@ -91,7 +117,7 @@ this, in its section "Wireless". Each menu row changes one thing and says the ne
 |---|---|---|
 | 1. Start by itself | off | after a restart |
 | 2. Android Auto | on in the Golf, **off on every other train** | after a restart |
-| 3. CarPlay (no picture yet) | off | after a restart |
+| 3. CarPlay (test) | off | after a restart |
 | 4. Car's own Wi-Fi: normal / paused / off | paused while a phone is connected | at once |
 | 5. Hotspot | as it was; Start switches it on | at once |
 | 6. / 7. Hotspot: new name and password / old ones back | as it was | after a restart |
@@ -104,7 +130,9 @@ this, in its section "Wireless". Each menu row changes one thing and says the ne
 - **Car's own Wi-Fi**, paused: the search goes on 30 seconds after the phone has left. The hotspot is never touched. If you switch
   the car's Wi-Fi off yourself during a pause, it is switched on again afterwards.
 - **CarPlay** needs an iPhone and a unit whose own CarPlay is active. The car offers itself, proves itself with the unit's
-  Apple chip and gives the iPhone the hotspot. Nothing opens after that yet. Without an iPhone, Status still tells whether the chip answers.
+  Apple chip and gives the iPhone the hotspot. On the 10 trains of [Testing CarPlay](#testing-carplay) the picture follows, if the
+  card has the receiver on it. Elsewhere nothing opens after that yet. Switching it on adds one line to the unit's `lsd.sh` (the start of its
+  menu software) and one file; switching it off, or uninstalling, takes both away again. Android Auto and CarPlay can't run at the same time yet.
 
 ## The hotspot
 
@@ -161,7 +189,8 @@ Bluetooth half, `aabt.log`:
 Hotspot, `wlaa_hotspot_tmp.log`: switch on or off, where the password came from, and channel
 and width before and after (`hotspot up again: channel 6, 20 MHz`).
 
-CarPlay, `wcp_tmp.log`: `the Apple chip answers`, `the iPhone accepts who we are`,
+CarPlay with picture: `cp_airplayd.log` (receiver), `cp_wlcpd.log` (Bluetooth), `cp_wlcp-bonjour.log`, `cp_menu_hmi.log` (menu part).
+Without: `wcp_tmp.log`: `the Apple chip answers`, `the iPhone accepts who we are`,
 `the iPhone accepts the Apple chip`, `STEP 1 WORKS`. A start by itself: `wlaa_boot_tmp.log`.
 
 The car's own Wi-Fi, `wlaa_wifi_tmp.log`: when it was paused and put back.

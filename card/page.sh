@@ -22,6 +22,7 @@ else
     if [ -z "$NAME" ]; then NAME="not running"; fi
     if [ -z "$KEY" ]; then KEY="known after Start"; fi
 fi
+if [ $CP -eq 1 ] && [ -f $A/cp/menu.sh ]; then sh $A/cp/menu.sh log; fi
 umask 077
 rm -f $P
 {

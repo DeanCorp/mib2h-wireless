@@ -23,7 +23,7 @@ switch ANDROID_AUTO
     writer   "/mnt/app/eso/aabt/page_set.sh"
 
 switch CARPLAY
-    label    "Wireless CarPlay (no picture yet)"
+    label    "Wireless CarPlay (test)"
     on       1
     off      0
     apply    reboot
