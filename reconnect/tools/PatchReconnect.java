@@ -51,19 +51,28 @@ public final class PatchReconnect {
         Guard.wrapCall(c.name, m, h, Guard.popArgsReturnZero(desc));
     }
 
-    /** Every addDeviceToBlackList call goes through ours. If ours fails, the factory's call is made. */
+    /** Ours is asked before every addDeviceToBlackList call. The factory's own call stays, outside the guard; if ours fails, it is made. */
     static int marks(ClassNode c, int[] why) throws Exception {
         int n = 0;
         for (MethodNode m : c.methods) {
             for (AbstractInsnNode i : m.instructions.toArray()) {
                 if (!(i instanceof MethodInsnNode) || !((MethodInsnNode) i).name.equals("addDeviceToBlackList")) continue;
                 need(n < why.length && ((MethodInsnNode) i).owner.equals(PER), "unexpected mark in " + m.name);
-                MethodInsnNode h = new MethodInsnNode(Opcodes.INVOKESTATIC, H, "mark", "(L" + PER + ";" + DEV + "I)V", false);
-                m.instructions.insertBefore(i, new InsnNode(Opcodes.ICONST_0 + why[n++]));
-                m.instructions.set(i, h);
-                InsnList back = new InsnList();
-                back.add(new InsnNode(Opcodes.POP));
-                back.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, PER, "addDeviceToBlackList", "(" + DEV + ")V", false));
+                MethodInsnNode h = new MethodInsnNode(Opcodes.INVOKESTATIC, H, "mark", "(L" + PER + ";" + DEV + "I)Z", false);
+                LabelNode no = new LabelNode(), end = new LabelNode();
+                InsnList ask = new InsnList(), skip = new InsnList(), back = new InsnList();
+                ask.add(new InsnNode(Opcodes.DUP2));
+                ask.add(new InsnNode(Opcodes.ICONST_0 + why[n++]));
+                ask.add(h);
+                ask.add(new JumpInsnNode(Opcodes.IFEQ, no));
+                m.instructions.insertBefore(i, ask);
+                skip.add(new JumpInsnNode(Opcodes.GOTO, end));
+                skip.add(no);
+                skip.add(new InsnNode(Opcodes.POP2));
+                skip.add(end);
+                m.instructions.insert(i, skip);
+                for (int k = 0; k < 3; k++) back.add(new InsnNode(Opcodes.POP));
+                back.add(new InsnNode(Opcodes.ICONST_1));
                 Guard.wrapCall(c.name, m, h, back);
             }
         }

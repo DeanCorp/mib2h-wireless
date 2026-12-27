@@ -13,10 +13,12 @@ public class TestReconnect {
 
     static class Saved extends SmartPhoneIntegrationPersistence {
         List<DeviceASLExtended> l;
+        int adds;
+        boolean broken;
         Saved() { super(null); }
         public void updateLastConnectedDevices(DeviceASLExtended d) { l.remove(d); l.add(0, d); }
         public DeviceASLExtended[] getLastConnectedDevicesList() { return l.toArray(new DeviceASLExtended[0]); }
-        public void addDeviceToBlackList(DeviceASLExtended d) { d.setBlacklisted(true); updateLastConnectedDevices(d); }
+        public void addDeviceToBlackList(DeviceASLExtended d) { adds++; if (broken) throw new IllegalStateException("disk"); d.setBlacklisted(true); updateLastConnectedDevices(d); }
     }
     static class Target extends HsmTarget {
         Saved p; List<String> dsi;
@@ -57,13 +59,23 @@ public class TestReconnect {
         throw new Exception(n);
     }
 
+    static long clock(Class<?> rc) throws Exception {
+        Method m = rc.getDeclaredMethod("now"); m.setAccessible(true);
+        return (Long) m.invoke(null);
+    }
+
+    /** As the patched places do it: ours is asked, the factory marks. */
+    static void doMark(Method mark, Saved p, DeviceASLExtended e, int why) throws Exception {
+        if ((Boolean) mark.invoke(null, p, e, why)) p.addDeviceToBlackList(e);
+    }
+
     static Device dev(int id, String a) { return new Device(id, "phone", 1, a, 4); }
 
     public static void main(String[] a) throws Throwable {
         boolean patched = a[0].equals("patched"), logOnly = a[0].equals("logonly");
         Path dir = Paths.get(a[1]);
         Files.createDirectories(dir);
-        if (logOnly) Files.write(dir.resolve("LOG_ONLY"), new byte[0]);
+        if (patched) Files.write(dir.resolve("PATCH_ON"), new byte[0]);
         Class<?> rc = null;
         if (patched || logOnly) {
             rc = Class.forName("org.mib2h.reconnect.Reconnect");
@@ -147,22 +159,22 @@ public class TestReconnect {
                 m.invoke(null, g, p, new Device[] {d});
                 ok(e.isBlacklisted(), "a short USB change keeps the mark");
                 m.invoke(null, g, p, new Device[0]);
-                gone.setLong(en, System.currentTimeMillis() - 11000L);
+                gone.setLong(en, clock(rc) - 11000L);
                 m.invoke(null, g, p, new Device[] {d});
                 ok(!e.isBlacklisted(), "unplugged and back: mark dropped");
                 // the owner's own choice stays, also after a replug and after our own marks
-                for (int i = 0; i < 3; i++) mark.invoke(null, p, e, 5);
-                mark.invoke(null, p, e, 3);
+                for (int i = 0; i < 3; i++) doMark(mark, p, e, 5);
+                doMark(mark, p, e, 3);
                 m.invoke(null, g, p, new Device[0]);
-                gone.setLong(en, System.currentTimeMillis() - 11000L);
+                gone.setLong(en, clock(rc) - 11000L);
                 m.invoke(null, g, p, new Device[] {d});
                 ok(e.isBlacklisted(), "the owner's disconnect survives a replug");
                 // a good connection starts the count again
                 e.setBlacklisted(false);
                 g.setDsiDevicelist(new Device[] {d});
-                mark.invoke(null, p, e, 5); mark.invoke(null, p, e, 4);
+                doMark(mark, p, e, 5); doMark(mark, p, e, 4);
                 state.invoke(null, g, 7, 1, 4);
-                mark.invoke(null, p, e, 5); mark.invoke(null, p, e, 5);
+                doMark(mark, p, e, 5); doMark(mark, p, e, 5);
                 ok(!e.isBlacklisted(), "a good connection starts the count again");
             } else {
                 ok(e.isBlacklisted(), "log only keeps the factory mark");
@@ -172,23 +184,24 @@ public class TestReconnect {
             for (int s = 1; s <= 4; s++) for (long age : new long[] {14000L, 16000L}) {
                 g.setCurrentConnectionState(s);
                 p.l.get(0).setBlacklisted(false);
-                nf.setLong(null, System.currentTimeMillis() - age);
+                nf.setLong(null, clock(rc) - age);
                 starts = 0;
                 call(h, "handleDsiApiUpdateDiscoveredDevices", (Object) new Device[0]);
                 call(h, "handleDsiApiUpdateDiscoveredDevices", (Object) new Device[] {d});
                 ok(starts == (patched && age > 15000L ? 1 : 0), "stuck in " + s + " for " + age + ": starts=" + starts);
             }
             g.setCurrentConnectionState(5);
-            nf.setLong(null, System.currentTimeMillis() - 3600000L);
+            nf.setLong(null, clock(rc) - 3600000L);
             m.invoke(null, g, p, new Device[] {d});
             ok(g.getCurrentConnectionState() == 5, "a long good connection is left alone");
+            if (patched) TestFindings.run(rc, h, p, g);
             // through the whole patched entry points, with no phone in reach
             call(h, "handleDsiApiUpdateDeviceConnectionState", 7, 8, 4);
             g.setCurrentConnectionState(1);
             call(h, "handleDsiApiUpdateDiscoveredDevices", (Object) new Device[] {d});
             Thread.sleep(400);
             String log = new String(Files.readAllBytes(dir.resolve("log.txt")), "ISO-8859-1");
-            ok(!log.contains("secret") && !log.contains("phone\n") && !log.contains("[phone"), "no address or name in the log");
+            ok(!log.contains("secret") && !log.contains("usb:") && !log.contains("[phone"), "no address or name in the log");
             ok(log.contains(patched ? "patch on" : "log only"), "the log says which mode");
             ok(log.contains("STATE id=7 8 FAILED timeout"), "state line");
             ok(log.contains("LIST menu=1"), "list line shows the menu's state");
