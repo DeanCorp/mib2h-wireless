@@ -23,6 +23,10 @@ script
     value   sys 1 0x0100 "/fs/sda0/aabt/uninstall.sh"
     label   "5. Uninstall"
 
+script
+    value   sys 1 0x0100 "/fs/sda0/aabt/page_switch.sh"
+    label   "6. Settings page: on / off"
+
 screen WirelessSettings Wireless
 
 keyValue

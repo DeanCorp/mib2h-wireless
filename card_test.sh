@@ -14,6 +14,7 @@ unit()
     mkdir -p /mnt/app/eso/bin/apps /mnt/app/eso/hmi/engdefs /net/rcc/dev/shmem ${1:-/fs/sda0}
     CARD=${1:-/fs/sda0}; D=$CARD/aabt
     cp -R /w/dist/aabt-step2b/. $CARD/
+    if [ -n "$NOPAGE" ]; then rm -rf $D/settings; fi
     if [ -n "$NOPIC" ]; then rm -rf $D/cp/airplayd $D/cp/wlcpd $D/cp/wlcp-bonjour $D/cp/menu $D/cp/LICENSES; fi
     mkdir -p /mnt/app/eso/hmi/lsd/jars /ifs; lsdsh > /mnt/app/eso/hmi/lsd/lsd.sh; lsdsize 55840541
     { echo '#!/bin/sh'; echo 'echo "factory preload=$LD_PRELOAD on=$AABT_ON args=$*"; exit 0'; } > $B
@@ -76,7 +77,7 @@ L=/mnt/app/eso/hmi/lsd/lsd.sh; JAR=/mnt/app/eso/hmi/lsd/jars/WirelessCarPlay.jar
 restart() { sed -n 's|.*BASE_DIR\(/lsd/jars/.*\)"|\1|p' $L > /tmp/sim_j9; }
 { echo '#!/bin/sh'; echo 'echo "$MDNS_DIRECTLINK_IFACE" >> /tmp/md_runs'; } > /tmp/mdnsd_sim; chmod 755 /bin/pidin /tmp/mdnsd_sim
 AABT_MDNSD=/tmp/mdnsd_sim; AABT_BT_WAIT=1; AABT_HOTSPOT_WAIT=0; AABT_STEP=0.2; export AABT_STEP AABT_MDNSD AABT_BT_WAIT AABT_HOTSPOT_WAIT
-sh $D/install.sh > /tmp/out 2>&1; [ $? -eq 0 ] && [ -x $A/cp/start.sh ] && [ -x $A/cp/airplayd ] && [ -x $A/cp/wlcpd ] && [ -x $A/cp/wlcp-bonjour ] && ok || { bad "picture test installed"; cat /tmp/out; }
+sh $D/install.sh > /tmp/out 2>&1; [ $? -eq 0 ] && [ -x $A/cp/start.sh ] && [ -x $A/cp/airplayd ] && [ -x $A/cp/wlcpd ] && [ -x $A/cp/wlcp-bonjour ] && ok || { bad "picture test installed"; cat /tmp/out; }; rm $A/aa_off
 # the menu part: only when CarPlay is switched on, checked first, and gone again
 [ ! -f $JAR ] && ! grep -q WirelessCarPlay $L && ok || bad "installing alone adds nothing to the menu software"
 cp $L /tmp/lsd0; lsdsize 55840542; sh $D/cp_switch.sh > /tmp/out 2>&1; [ $? -ne 0 ] && [ ! -f $A/cp_on ] && [ ! -f $JAR ] && $T/cmp -s $L /tmp/lsd0 && grep -q 'stays off' /tmp/out && ok || { bad "another menu software"; cat /tmp/out; }
@@ -140,13 +141,89 @@ for n in airplayd wlcpd wlcp-bonjour; do : > /tmp/sim_end_$n; done; : > /tmp/wcp
 echo "aabt card, CarPlay picture: $PASS passed, $FAIL failed"
 [ $FAIL = 0 ]; exit
 fi
+# The settings page, on every train the card has one for. With LSDS=<folder of <TRAIN>/lsd.sh> given to build.sh each train's own
+# start script is used (firmware, never in this repository); without it a stand-in with the lines the page's installer looks for.
+if [ "$1" = page ]; then
+if [ ! -d /w/dist/aabt-step2b/aabt/settings ]; then echo "aabt card, settings page: not on this card"; exit 0; fi
+A=/mnt/app/eso/aabt; L=/mnt/app/eso/hmi/lsd; P=$L/mibsettings; NOPIC=1; N=0; REAL=0
+kindlsd()
+{
+    case "$1" in
+        vw) lsdsh ;;
+        audi-old) { echo '#!/bin/sh'; echo 'BOOTCLASSPATH="$BOOTCLASSPATH:$LSD_DIR/lsd.jxe"'; echo '$J9 -Xbootclasspath:$BOOTCLASSPATH -jxe:$LSD_DIR/lsd.jxe'; } ;;
+        *) { echo '#!/bin/sh'; echo 'for i in `find $BASE_DIR/lsd/jars -name "*.jar"`; do :; done'; echo '    $J9 -jxe /ifs/lsd.jxe'; } ;;
+    esac
+}
+I=0
+for f in /w/card/units/*.conf; do
+    I=$((I+1)); if [ -n "$2" ] && [ $((I % 3 + 1)) -ne "$2" ]; then continue; fi
+    t=`sed -n 's/^TRAIN=//p' $f`; SIZE=`sed -n 's/^BTSTACK_SIZE=//p' $f`; K=; T1=
+    for k in vw audi audi-old porsche; do
+        x=`awk -v t=$t '!/^#/ && toupper($1) == t { print $1; exit }' /w/dist/aabt-step2b/aabt/settings/$k/TRAINS`
+        if [ -n "$x" ]; then K=$k; T1=$x; fi
+    done
+    TRAIN_NOW=${T1:-$t}_1; unit
+    if [ -f /lsds/$t/lsd.sh ]; then cp /lsds/$t/lsd.sh $L/lsd.sh; REAL=$((REAL+1)); else kindlsd "$K" > $L/lsd.sh; fi
+    snap > /tmp/s0; helper; cp $L/lsd.sh /tmp/lsd0
+    sh $D/install.sh > /tmp/out 2>&1; RC=$?
+    if [ -z "$K" ]; then
+        [ $RC -eq 0 ] && [ ! -d $P ] && grep -q 'not made for this firmware' /tmp/out && $T/cmp -s $L/lsd.sh /tmp/lsd0 && ok || { bad "$t: no page, nothing of it"; cat /tmp/out; }
+    else
+        N=$((N+1)); J=`awk -v t=$T1 '$1 == t { print $2; exit }' $D/settings/$K/TRAINS`; J=$D/settings/$K/${J:-MibSettings.jar}
+        [ $RC -eq 0 ] && [ "`cat $P/BY_WIRELESS`" = $K ] && $T/cmp -s $J $L/jars/MibSettings.jar && [ -f $P/apps/mib2h-wireless.msd ] && [ -x $P/mset.sh ] && [ ! -f $P/apps/mib-cluster-map.msd ] && ok || { bad "$t: page on"; cat /tmp/out $D/install.log; }
+        case $K in vw|audi-old) [ `grep -c 'mib-settings' $L/lsd.sh` -eq 1 ] ;; *) $T/cmp -s $L/lsd.sh /tmp/lsd0 ;; esac && ok || bad "$t: lsd.sh"
+    fi
+    [ -f $A/aa_off ] && [ ! -f $A/cp_on ] && [ ! -f $A/autostart ] && ok || bad "$t: Android Auto, CarPlay and start by itself are off"
+    sh $D/uninstall.sh > /tmp/out 2>&1; [ $? -eq 0 ] && $T/cmp -s $L/lsd.sh /tmp/lsd0 && snap > /tmp/now && rm -f /tmp/s2 && grep -v 'engdefs/aabt.esd' /tmp/s0 > /tmp/s2; $T/cmp -s /tmp/s2 /tmp/now && ok || { bad "$t: uninstall gives everything back"; cat /tmp/out; $T/diff /tmp/s2 /tmp/now; }
+done
+M=`awk '!/^#/ && NF { print toupper($1) }' /w/dist/aabt-step2b/aabt/settings/*/TRAINS > /tmp/pt; for f in /w/card/units/*.conf; do t=\`sed -n 's/^TRAIN=//p' $f\`; grep -c "^$t\$" /tmp/pt; done | grep -vc '^0'`
+[ $M -ge 48 ] && ok || bad "only $M trains have a page"
+if [ "${2:-1}" = 1 ]; then
+# the choices, on the Golf
+SIZE=; NOPIC=1; TRAIN_NOW=MHI2_ER_VWG13_P4521_2; fresh() { unit; helper; cp $L/lsd.sh /tmp/lsd0; grep -v 'engdefs/aabt.esd' /tmp/s0 > /tmp/s2; }
+back() { sh $D/uninstall.sh > /tmp/out 2>&1; RC=$?; is /tmp/s2; }
+fresh; sh $D/install.sh > /dev/null 2>&1; sh $D/install.sh > /tmp/out 2>&1; [ `grep -c 'mib-settings' $L/lsd.sh` -eq 1 ] && [ -f $P/BY_WIRELESS ] && ok || { bad "installing twice"; cat /tmp/out; }
+sh $D/page_switch.sh > /tmp/out 2>&1; [ ! -d $P ] && [ -f $A/page_off ] && $T/cmp -s $L/lsd.sh /tmp/lsd0 && grep -q 'OFF after a restart' /tmp/out && ok || { bad "switched off"; cat /tmp/out; }
+sh $D/install.sh > /tmp/out 2>&1; [ $? -eq 0 ] && [ ! -d $P ] && grep -q 'stays off' /tmp/out && ok || { bad "off stays off"; cat /tmp/out; }
+sh $D/page_switch.sh > /tmp/out 2>&1; [ -f $P/apps/mib2h-wireless.idx ] && [ ! -f $A/page_off ] && ok || { bad "switched on again"; cat /tmp/out; }
+back && [ $RC -eq 0 ] && ok || { bad "uninstall after the switches"; $T/diff /tmp/s2 /tmp/now; }
+# a page from another card is never touched
+fresh; mkdir -p $P/apps; echo theirs > $P/apps/mib-cluster-map.msd; : > $P/BY_CLUSTERMAP; snap > /tmp/s2; sed -i '/engdefs.aabt.esd/d' /tmp/s2
+sh $D/install.sh > /tmp/out 2>&1; [ $? -eq 0 ] && [ ! -f $P/BY_WIRELESS ] && [ -f $P/apps/mib2h-wireless.msd ] && $T/cmp -s $L/lsd.sh /tmp/lsd0 && grep -q 'from another card' /tmp/out && ok || { bad "another card's page"; cat /tmp/out; }
+sh $D/settings_page.sh off > /tmp/out; [ -d $P ] && grep -q 'it stays' /tmp/out && ok || { bad "another card's page: off"; cat /tmp/out; }
+back && [ $RC -eq 0 ] && ok || { bad "another card's page after uninstall"; $T/diff /tmp/s2 /tmp/now; }
+# our page, and the cluster map on it: it takes the page over only while it is installed
+fresh; sh $D/install.sh > /dev/null 2>&1; echo x > $P/apps/mib-cluster-map.msd; mkdir -p /mnt/app/eso/lib/gal_dualscreen; sh $D/uninstall.sh > /tmp/out 2>&1; [ $? -eq 0 ] && [ -f $P/BY_CLUSTERMAP ] && [ ! -f $P/BY_WIRELESS ] && [ ! -f $P/apps/mib2h-wireless.msd ] && [ -f $L/jars/MibSettings.jar ] && ok || { bad "cluster map keeps the page"; cat /tmp/out; }
+fresh; sh $D/install.sh > /dev/null 2>&1; echo x > $P/apps/mib-cluster-map.msd; back && [ $RC -eq 0 ] && ok || { bad "a left-over cluster map section does not keep the page"; cat /tmp/out; }
+# the page's installer refuses: wireless is installed all the same
+fresh; echo "# pmcp-ui.jar" >> $L/lsd.sh; cp $L/lsd.sh /tmp/lsd0; sh $D/install.sh > /tmp/out 2>&1; [ $? -eq 0 ] && [ ! -d $P ] && [ -f $A/unit.conf ] && $T/cmp -s $L/lsd.sh /tmp/lsd0 && grep -q 'NOT installed: FAILED: lsd.sh loads pmcp-ui.jar' /tmp/out && ok || { bad "page refused"; cat /tmp/out; }
+# a card without the page can't remove it, and says so
+fresh; sh $D/install.sh > /dev/null 2>&1; mv $D/settings $D/away; sh $D/uninstall.sh > /tmp/out 2>&1; [ $? -ne 0 ] && [ -d $P ] && [ ! -d $A ] && grep -q 'STILL THERE' /tmp/out && ok || { bad "no uninstaller on the card"; cat /tmp/out; }
+mv $D/away $D/settings; sh $D/settings_page.sh drop > /tmp/out 2>&1; is /tmp/s2 && ok || { bad "removed with the right card"; $T/diff /tmp/s2 /tmp/now; }
+# K4525, whose firmware we don't have: other menu software, no page, and wireless is installed all the same
+TRAIN_NOW=MHI2_ER_VWG13_K4525_1; fresh; lsdsize 55840540; sh $D/install.sh > /tmp/out 2>&1; [ $? -eq 0 ] && [ ! -d $P ] && grep -q "not the one the page was made for" /tmp/out && $T/cmp -s $L/lsd.sh /tmp/lsd0 && ok || { bad "K4525: other menu software"; cat /tmp/out; }; TRAIN_NOW=MHI2_ER_VWG13_P4521_2
+# together with CarPlay's menu part: both lines in lsd.sh, in every order out again
+if [ -d /w/dist/aabt-step2b/aabt/cp/menu ]; then
+    NOPIC=
+    for o in cp-page page-cp; do
+        fresh; sh $D/install.sh > /tmp/out 2>&1; sh $D/cp_switch.sh >> /tmp/out 2>&1
+        [ -f $A/cp_on ] && [ `grep -c 'WirelessCarPlay.jar"$' $L/lsd.sh` -eq 1 ] && [ `grep -c 'mib-settings' $L/lsd.sh` -eq 1 ] && ok || { bad "$o: page and CarPlay part"; cat /tmp/out; }
+        if [ $o = page-cp ]; then sh $D/page_switch.sh > /tmp/out 2>&1; [ ! -d $P ] && [ `grep -c 'WirelessCarPlay.jar"$' $L/lsd.sh` -eq 1 ] && ok || { bad "$o: page off keeps CarPlay"; cat /tmp/out; }
+        else sh $D/cp_switch.sh > /tmp/out 2>&1; [ -d $P ] && ! grep -q WirelessCarPlay $L/lsd.sh && ok || { bad "$o: CarPlay off keeps the page"; cat /tmp/out; }; fi
+        back && [ $RC -eq 0 ] && $T/cmp -s $L/lsd.sh /tmp/lsd0 && ok || { bad "$o: all out again"; $T/diff /tmp/s2 /tmp/now; }
+    done
+fi
+fi
+echo "aabt card, settings page ${2:-}: $PASS passed, $FAIL failed ($N trains with a page, $REAL with their own lsd.sh)"; [ $FAIL = 0 ]; exit
+fi
 if [ "$1" = trains ]; then
 A=/mnt/app/eso/aabt; C=/w/dist/aabt-step2b/aabt/units
 val() { sed -n "s/^$1=//p" $2; }
 # every train on the card: installs under its own name, starts switched off, and comes out again without a trace
 N=0
 for f in $C/*.conf; do
-    N=$((N+1)); t=`val TRAIN $f`; SIZE=`val BTSTACK_SIZE $f`
+    N=$((N+1)); if [ -n "$2" ] && [ $((N % 3 + 1)) -ne "$2" ]; then continue; fi
+    t=`val TRAIN $f`; SIZE=`val BTSTACK_SIZE $f`
     if [ "`val TESTED $f`" = yes ]; then [ "$t" = MHI2_ER_VWG13_P4521 ] && ok || bad "$t says it ran in a car"; continue; fi
     TRAIN_NOW=`echo $t | sed 's/_AU\([0-9]*\)X_/_AU\1x_/; s/_VW\([0-9]*\)X_/_VW\1x_/'`_1
     unit; sh $D/install.sh > /tmp/out 2>&1
@@ -156,7 +233,8 @@ for f in $C/*.conf; do
         else [ ! -d $A/cp ] && ok || bad "$t: no picture there"; fi; fi
     sh $D/uninstall.sh > /tmp/out 2>&1; is /tmp/s0 && ok || bad "$t: uninstall gives back the unit"; $T/cmp -s $B $D/backup/btstack.$t && [ ! -d $A ] && [ ! -f $B.aabt-factory ] && ok || { bad "$TRAIN_NOW uninstalls"; cat /tmp/out; }
 done
-[ $N -ge 49 ] && ok || bad "only $N trains on the card"
+[ $N -ge 54 ] && ok || bad "only $N trains on the card"
+if [ "${2:-1}" = 1 ]; then
 # an Audi A3 in full: switched on by hand, listens on the port its firewall opens
 TRAIN_NOW=MHI2_ER_AU37x_P5089_1; SIZE=1846756; unit; helper; sh $D/install.sh > /dev/null 2>&1
 : > /tmp/aabt.started; st; [ $? -ne 0 ] && grep -q "both switched off" /tmp/out && [ ! -f /tmp/mnt_args ] && ok || bad "off until switched on"
@@ -166,20 +244,21 @@ sh $D/install.sh > /tmp/out 2>&1; [ ! -f $A/aa_off ] && ok || bad "a second inst
 sh $D/status.sh > /tmp/out 2>&1; grep -q "MHI2_ER_AU37X_P5089, run in a car before: no" /tmp/out && ok || { bad "status names the train"; cat /tmp/out; }
 # the same card in a second car: each keeps its own backup, and gets its own back when the unit lost its copy
 CARDS=/tmp/cards; mkdir -p $CARDS; cp -R $D/backup $CARDS/; TRAIN_NOW=MHI2_ER_VWG13_P4521_2; SIZE=1846503; unit; cp -R $CARDS/backup $D/
-sh $D/install.sh > /tmp/out 2>&1; [ $? -eq 0 ] && [ `ls $D/backup | wc -l` -eq 2 ] && [ ! -f $A/aa_off ] && ok || { bad "second car, same card"; cat /tmp/out; }
+sh $D/install.sh > /tmp/out 2>&1; [ $? -eq 0 ] && [ `ls $D/backup | wc -l` -eq 2 ] && [ -f $A/aa_off ] && ok || { bad "second car, same card"; cat /tmp/out; }
 rm -f $B.aabt-factory; sh $D/uninstall.sh > /tmp/out 2>&1; [ `wc -c < $B` -eq 1846503 ] && ok || { bad "the right car's backup"; cat /tmp/out; }
 # refused, and nothing touched
 refused() { unit; snap > /tmp/s2; sh $D/install.sh > /tmp/out 2>&1; [ $? -ne 0 ] && is /tmp/s2 && ok || { bad "$1"; cat /tmp/out; }; }
 TRAIN_NOW=MHI2_ER_VWG11_K2158_1; SIZE=1762919; refused "a train that is not on the card"
 TRAIN_NOW=MHI2_ER_AU37x_P50891_1; SIZE=1846756; refused "a longer number is another train"
 TRAIN_NOW=MHI2_ER_AU37x_P5089_1; SIZE=1846757; refused "another build of a known train"
-echo "aabt card, trains: $PASS passed, $FAIL failed"; [ $FAIL = 0 ]; exit
+fi
+echo "aabt card, trains ${2:-}: $PASS passed, $FAIL failed"; [ $FAIL = 0 ]; exit
 fi
 if [ "$1" = switches ]; then
-A=/mnt/app/eso/aabt; NOPIC=1; unit; echo 11 > /tmp/sim_ch; helper; sh $D/install.sh > /dev/null 2>&1
+A=/mnt/app/eso/aabt; NOPIC=1; NOPAGE=1; unit; echo 11 > /tmp/sim_ch; helper; sh $D/install.sh > /dev/null 2>&1
 # the shared settings page: our section, through its own setter
 P=/tmp/wlaa.page; M=$A/page_set.sh; v() { sed -n "s/^$1=//p" $P; }
-[ "`v ANDROID_AUTO``v CARPLAY``v START_BY_ITSELF``v CAR_WIFI`" = 100paused ] && ls -l $P | grep -q '^-rw------- ' && ok || { bad "page values after install"; cat $P; }
+[ "`v ANDROID_AUTO``v CARPLAY``v START_BY_ITSELF``v CAR_WIFI`" = 000paused ] && ls -l $P | grep -q '^-rw------- ' && ok || { bad "page values after install"; cat $P; }
 [ ! -d /mnt/app/eso/hmi/lsd/mibsettings ] && ok || bad "no page on the unit: no folder made"
 mkdir -p /mnt/app/eso/hmi/lsd/mibsettings/apps; sh $D/install.sh > /tmp/out 2>&1; grep -q 'section Wireless added' /tmp/out && $T/cmp -s $D/mib2h-wireless.idx /mnt/app/eso/hmi/lsd/mibsettings/apps/mib2h-wireless.idx && [ -f /mnt/app/eso/hmi/lsd/mibsettings/apps/mib2h-wireless.msd ] && ok || bad "page section"
 for f in `sed -n 's/^[AW] [^ ]* //p' $D/mib2h-wireless.idx`; do [ -f $f ] && ok || bad "page names $f"; done
@@ -249,7 +328,7 @@ unit; rm $E; ready
 grep -q AABT_OK $D/update_result.txt && $T/cmp -s $B $D/btstack_wrapper.sh && $T/cmp -s $E $D/aabt.esd && ok || { bad "update installs it all, menu screen too"; cat $D/update_result.txt; }
 [ -f $CARD/_Swdlautorun.txt ] && [ ! -f $CARD/Swdlautorun.txt ] && ok || bad "autorun off"
 for f in `sed -n 's|.*"/fs/sda0/\(aabt/[^"]*\)".*|\1|p' $E`; do [ -f $CARD/$f ] && ok || bad "menu names $f"; done
-helper; sh $D/install.sh > /tmp/out 2>&1; [ $? -eq 0 ] && grep -q '^Installed' /tmp/out && ok || { bad install; cat /tmp/out; }
+helper; sh $D/install.sh > /tmp/out 2>&1; [ $? -eq 0 ] && grep -q '^Installed' /tmp/out && [ -f /mnt/app/eso/aabt/aa_off ] && ok || { bad install; cat /tmp/out; }; rm /mnt/app/eso/aabt/aa_off
 $T/cmp -s $B $D/btstack_wrapper.sh && $T/cmp -s /mnt/app/eso/aabt/libaabt_probe.so $D/libaabt_probe.so && ok || bad "wrapper and library in place"
 $T/cmp -s $B.aabt-factory $D/backup/btstack.MHI2_ER_VWG13_P4521 && ok || bad "factory copy and card backup"
 $B -x 1 > /tmp/o1 2>/dev/null; $B -x 1 > /tmp/o2 2>/dev/null

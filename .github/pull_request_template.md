@@ -8,6 +8,7 @@
 - [ ] Other trains, or files of another size: nothing is changed (rule 3)
 - [ ] No fixed card path, no firewall change, no Wi-Fi command over its own connection (rules 5, 6)
 - [ ] `lsd.sh` is changed by `scripts/lsd_jar.sh` only, on known trains, and comes back byte for byte (rule 13)
+- [ ] The settings page only from `page/PINS`; a page from another card stays (rule 14)
 - [ ] Android Auto and CarPlay alike; on the settings page and in the green menu; docs in the same change (rule 7)
 - [ ] The hotspot's name and password are in no log; every log has a cap (rule 8)
 - [ ] No firmware files, unit programs, car logs, or activation of features (rules 9, 10)

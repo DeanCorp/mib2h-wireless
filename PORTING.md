@@ -33,23 +33,28 @@ see a cable, so nothing in them should need changing for any train.
 What makes it safe on a unit nobody has tried: the install compares the train and the size of `btstack`, the start
 compares the size of `io-usb`, and the library compares the code at all six addresses before it does anything.
 
-## How far it goes (67 MHI2 firmwares, 2026-12-26)
+## How far it goes (67 MHI2 firmwares, 2026-12-27)
 
-**49 pass every check, 18 don't.**
+**53 pass every check, 14 don't.** The card also has `K4525`, whose firmware we don't have: same software number as P4521, sizes compared on the unit.
 
 | | Found | |
 |---|---|---|
-| `btstack` | 14 sets of addresses serve the 49 trains | the car's own address is read through the exported name `bt`: K5512 and K5186 have the same code with `bt` in different places |
-| `io-usb` | 12 files, but 6 versions; the files differ in the load address the image builder writes | version 1537 (the Golf's code): 31 trains, 953: 14 of the 49, 1257: 4 |
-| USB driver | one version in all 49, the Golf's | so the records `wlaa_ddk.h` describes (done 4, status 8, bytes 0x34, callback 0x58) are the same |
+| `btstack` | 15 sets of addresses serve the 53 trains | the car's own address is read through the exported name `bt`: K5512 and K5186 have the same code with `bt` in different places |
+| `io-usb` | 12 files, but 6 versions; the files differ in the load address the image builder writes | version 1537 (the Golf's code): 31 trains, 953: 18, 1257: 4 |
+| USB driver | build 881 of April 2015 runs in all 53, the Golf's. In 4 it is loaded from `/mnt/app/armle/lib/dll`; the older `devu-ehci-arc.so` (393, March 2014) in their boot image isn't started | it sits beside ours, and both talk to `io-usb`. So the records `wlaa_ddk.h` describes (done 4, status 8, bytes 0x34, callback 0x58) are the same |
 | hotspot | `start-ap.sh` is one file, `uap0` and `mlan0` everywhere | one hotspot only, on all |
-| firewall | TCP 49152 and UDP 49153-49162 are open on all 67; TCP 7500-7501 only on 10 of the 49 (VW, Skoda, SEAT) | `AP_PORT` is 7501 there, 49152 on the other 39 |
+| firewall | TCP 49152 and UDP 49153-49162 are open on all 67; TCP 7500-7501 only on 10 of the 53 (VW, Skoda, SEAT) | `AP_PORT` is 7501 there, 49152 on the other 43 |
 
 - The factory rules are what counts: a unit with SSH added differs only by port 22 (Golf).
-- **Not possible: 7 without Android Auto** (K1074, K1075, K1083, K0538, K0539, K0261, P0040).
-- **Later perhaps: 11 older ones** (K2129, K2153, K2156, K2158, K2161, K2162, K2569, K2570, K2588, K2589, P2104). `RF_SendData` and
-  `RF_FrameSize` are built differently, so the packet layout may differ too: read the code first. Their USB driver is an
-  older one with the same offsets. `start-ap.sh` or another hotspot part differs on some.
+- The 18 were read again on 2026-12-27, straight from their images and against the firmware index. **11 have Android Auto and CarPlay, 7 have neither.**
+- **Not possible: the 7** (K1074, K1075, K1083, K0538, K0539, K0261, P0040): no `gal`, no `dio_manager`, no `libairplay.so`, and no program
+  in `/eso/bin/apps` that names either.
+- **Added 2026-12-27: 4 of the 11** (K2570, K2589: Audi A6/A7; K2569, K2588: Audi R8, USA). Same `io-usb` as 14 of the first 49. `RF_SendData` and
+  `RF_FrameSize` looked different, but take the same steps with the same fields of the channel and the packet; only the row size of
+  `btstack`'s own table differs (0x2050, not 0xaf8). `tools/btstack_find.py` knows both shapes now.
+- **Next: the other 7 of the 11** (K2129, K2153, K2156, K2158, K2161, K2162, P2104). `btstack` is solved there too, `start-ap.sh` is the Golf's, and they
+  do run the older USB driver (393, March 2014: the same exported interface without 7 functions for power and test modes), beside an `io-usb` with other code. Missing: `/eso/bin/apps/pc`, which `wlaa_hotspot.c` uses to read and set the unit's stored
+  values. They need another way to the hotspot's password.
 - MHI2Q: other hardware, not planned.
 - **Unknown until a car runs it:** whether something else on the unit already listens on 49152 (we listen on the hotspot's own
   address, as on 7501 in the Golf), the hotspot setting's number (1062713629) and where the Apple chip is. The
@@ -152,7 +157,7 @@ Only for units whose own CarPlay is already active. Nothing here unlocks it.
   (mDNS) gets through is still to be proven.
 - One or the other: Android Auto uses port 7501 too. CarPlay refuses to start while wireless Android Auto is loaded,
   until the unit restarts. It also refuses while the cable's CarPlay runs or another wireless CarPlay is installed.
-- **The other 39 trains have one TCP port, 49152, and the receiver wants three** (control, events, picture). Next step: let it
+- **The other 43 trains have one TCP port, 49152, and the receiver wants three** (control, events, picture). Next step: let it
   take all three on one port. The iPhone gets the numbers from us and opens them in a fixed order; control starts with a
   readable request. This is a change in `airplayd`. Until then `start.sh` refuses unless `AP_PORT` is 7501.
 - First test: picture only. No sound, no touch. A train needs `CP_WIDTH`, `CP_HEIGHT` and the same in mm in its `.conf`.
