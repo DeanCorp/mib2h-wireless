@@ -13,6 +13,12 @@ if [ -f $A/unit.conf ]; then
     echo "train: $TRAIN, run in a car before: ${TESTED:-no}"
     echo "Android Auto: `if [ -f $A/aa_off ]; then echo off; else echo on; fi`, CarPlay: `if [ -f $A/cp_on ]; then echo on; else echo off; fi`, start by itself: `if [ -f $A/autostart ]; then echo on; else echo off; fi`"
 fi
+P=/mnt/app/eso/hmi/lsd/mibsettings
+S="not on this unit"
+if [ -d $P ]; then S="from another card"; fi
+if [ -f $P/BY_WIRELESS ]; then S="from this card, made for `cat $P/BY_WIRELESS`"; fi
+echo "settings page: $S"
+if [ -f /tmp/mib-settings.log ]; then cp /tmp/mib-settings.log "$D/settings_page_tmp.log" 2>/dev/null; fi
 if [ -f /tmp/wlaa.boot ]; then echo "at this start: `sed -n 1p /tmp/wlaa.boot`"; cp /tmp/wlaa.boot "$D/wlaa_boot_tmp.log" 2>/dev/null; fi
 if [ -f $A/wlaa_hotspot ]; then
     echo "hotspot: chosen channel `cat $A/hotspot_channel 2>/dev/null || echo none`, width `cat $A/hotspot_width 2>/dev/null || echo 40`; running: `$A/wlaa_hotspot running < /dev/null 2>/dev/null` (channel, MHz)"

@@ -43,6 +43,7 @@ for L in $(grep -rhoE '/tmp/[A-Za-z0-9_.-]+\.log|WLAA_DIR "/[a-z_]+\.log' card .
     case "$L" in
         wcp.log) grep -q 'st.st_size > LOG_CAP' wcp_bt.c || bad "$L lost its cap" ;;
         aabt.log|wlaa.log|wlaa_wifi.log|wlaa_hotspot.log|dnsmasq.log) ;;
+        mib-settings.log) ;;      # the settings page's own, capped in its mset.sh; only copied here
         *) bad "$L: how is it kept small? List it here (rule 8)" ;;
     esac
 done
@@ -77,17 +78,24 @@ for r in ../mib-settings ../mib-cluster-map ../mibtoolbox/release/repo; do
 done
 
 # rule 13: one script changes the start of the unit's menu software, on trains with both facts only
-grep -rlE 'lsd\.sh' card --include='*.sh' | grep -vE '^card/cp/(menu|start)\.sh$|^card/(un)?install\.sh$|^card/switch\.sh$' && bad "another script names lsd.sh (rule 13)"
+grep -rlE 'lsd\.sh' card --include='*.sh' | grep -vE '^card/cp/(menu|start)\.sh$|^card/(un)?install\.sh$|^card/switch\.sh$|^card/settings_page\.sh$' && bad "another script names lsd.sh (rule 13)"
 grep -rnE '(>|mv|cp|sed -i)[^|;#]*lsd\.sh( |"|$)' card --include='*.sh' && bad "lsd.sh is changed outside scripts/lsd_jar.sh (rule 13)"
 for f in card/units/*.conf; do
     M=$(sed -n 's/^CP_MENU=//p' "$f"); Z=$(sed -n 's/^LSD_SIZE=//p' "$f")
     case "$M:$Z" in :) ;; eu:5[0-9][0-9][0-9][0-9][0-9][0-9][0-9]|us:5[0-9][0-9][0-9][0-9][0-9][0-9][0-9]) ;; *) bad "$f: CP_MENU and LSD_SIZE go together (rule 13)" ;; esac
     if [ -n "$M" ] && ! grep -q '^AP_PORT=7501$' "$f"; then bad "$f: the picture needs the three open ports (rule 3)"; fi
 done
-[ "$(grep -l '^CP_MENU=' card/units/*.conf | wc -l | sed 's/ //g')" = 10 ] || bad "10 trains have a menu part: change menu/README.md and the README too (rule 13)"
+[ "$(grep -l '^CP_MENU=' card/units/*.conf | wc -l | sed 's/ //g')" = 11 ] || bad "11 trains have a menu part: change menu/README.md and the README too (rule 13)"
 for f in scripts/lsd_jar.sh tests/lsd_jar_test.sh; do
     r=../mibtoolbox/release/repo; if [ -f "$r/$f" ] && ! cmp -s "$r/$f" "$f"; then echo "NOTE: $f differs from $r"; fi
 done
+
+[ "$(grep -l '^PAGE_LSD=[0-9]*$' card/units/*.conf)" = card/units/MHI2_ER_VWG13_K4525.conf ] || bad "a train without its firmware here: only with size checks everywhere, and listed here (rule 3)"
+# rule 14: the settings page goes in by its own installer, in the builds page/PINS names, and a page of another card stays
+[ "$(grep -cE '^[0-9a-f]{64}  (vw|audi|audi-old|porsche)/MibSettings[a-z0-9-]*\.jar$' page/PINS)" = "$(grep -vc '^#' page/PINS)" ] || bad "page/PINS (rule 14)"
+grep -q 'if \[ -d $P \] && \[ ! -f $MARK \]' card/settings_page.sh && grep -q 'page/PINS' build.sh || bad "the page's checks are gone (rule 14)"
+# rule 2: off after a first install, on every train
+grep -q '^if \[ $PUT -eq 1 \] && \[ $FIRST -eq 1 \]; then : > "$A/aa_off"' card/install.sh || bad "a first install must leave Android Auto off (rule 2)"
 
 python3 -I tests/exe_check_test.py || bad "the program check's own test"
 echo "guards: $FAILS failed"

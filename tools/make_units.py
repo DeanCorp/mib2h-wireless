@@ -69,6 +69,11 @@ def menu(train, port, lsd):
     return "CP_MENU=%s\nLSD_SIZE=%d\n" % (MENU[train], lsd)
 
 
+# Four trains have this older driver file in the boot image, but their start script loads the newer one (tegra3-ehci-arc, build 881,
+# the known train's) from /mnt/app. What counts is io-usb, which our driver talks to: accepted only beside a known io-usb.
+OLDER_DRIVER = ("devu-ehci-arc.so", "88b9ef11")
+
+
 def picture(train):
     if train not in PICTURE:
         return ""
@@ -138,7 +143,9 @@ def facts(job):
         for e in i.entries:
             b = e[0].rsplit("/", 1)[-1]
             if b == "io-usb" and (e[1] & 0o170000) == 0o100000:
-                r["iousb"] = len(i.read(e[0]))
+                r["iousb"], r["iousb_id"] = len(i.read(e[0])), same_code_id(i.read(e[0]))
+            elif b == OLDER_DRIVER[0] and (e[1] & 0o170000) == 0o100000:
+                r["older_driver"] = same_code_id(i.read(e[0])).startswith(OLDER_DRIVER[1])
             elif b == USB_DRIVER and (e[1] & 0o170000) == 0o100000:
                 r["driver"] = same_code_id(i.read(e[0]))
             elif b == "lsd.jxe" and (e[1] & 0o170000) == 0o100000:
@@ -188,20 +195,26 @@ def main():
         found = list(ex.map(facts, [(d, o.tools, o.work) for d in dirs]))
     golf = next(r for r in found if r["dir"] == o.golf)
     sigs = bf.signatures(golf["bt_file"])
+    older = next(r for r in found if r.get("btstack") == 1830768 and r["train"].endswith("_K2570"))
+    sigs2 = dict(sigs, **bf.signatures(older["bt_file"], bf.OLDER))
+    usb_known = {r["iousb_id"] for r in found if r.get("driver") == golf["driver"]}
     _, _, gw = bf.load(golf["bt_file"])
     user = address_user(gw)
     assert len(user) == 1, "the address is used in %d places in the known btstack" % len(user)
     good, entries, solved = [], {}, {}
     for r in found:
         why = []
-        if r.get("driver") != golf["driver"]:
-            why.append("other USB driver")
+        if r.get("driver") != golf["driver"] and not (r.get("older_driver") and r["iousb_id"] in usb_known):
+            why.append("the car's own USB driver is another build")
         if "btstack" not in r:
             why.append("no btstack")
         else:
             if r["bt_id"] not in solved:
-                entry, va, words, hit = bf.solve(r["bt_file"], sigs)
-                ok = va == bf.BASE and all(len(h) == 1 for h in hit.values()) and bf.in_place(hit)
+                for s in (sigs, sigs2):
+                    entry, va, words, hit = bf.solve(r["bt_file"], s)
+                    ok = va == bf.BASE and all(len(h) == 1 for h in hit.values()) and bf.in_place(hit)
+                    if ok:
+                        break
                 bt = exported(open(r["bt_file"], "rb").read(), b"bt")
                 adr = ADDRESS_AT if bt and address_user(words).count(user[0]) == 1 else 0
                 solved[r["bt_id"]] = (entry, words, hit, adr) if ok else None

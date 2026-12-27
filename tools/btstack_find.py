@@ -13,6 +13,9 @@ import re, struct, sys, os
 
 NAMES = ["F_SDP_ADD", "F_RF_REGISTER", "F_RF_ACCEPT", "F_RF_SEND", "F_RF_CREDIT", "F_RF_FRAMESIZE"]
 BASE = 0x100000
+# RF_FrameSize and RF_SendData as btstack 1830768 (K2570) has them, read 2026-12-27. The same steps with the same fields of the
+# channel (+0x5c, 0x5d, 0x5e, 0x64) and of the packet (+8, 0xc, 0x14); only the row size of btstack's own table differs (0x2050, not 0xaf8).
+OLDER = {"F_RF_FRAMESIZE": 0x275678, "F_RF_SEND": 0x275800}
 
 
 def known_addresses():
@@ -70,11 +73,11 @@ def find(sig, shapes, index):
     return [i for i in index.get(sig[0], ()) if shapes[i:i + len(sig)] == sig]
 
 
-def signatures(path):
+def signatures(path, addresses=None):
     _, va, words = load(path)
     sh = [shape(w) for w in words]
     out = {}
-    for n, a in known_addresses().items():
+    for n, a in (addresses or known_addresses()).items():
         i = (a - va) // 4
         out[n] = sh[i:i + length(words, i)]
     return out

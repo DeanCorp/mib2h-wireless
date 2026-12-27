@@ -52,6 +52,27 @@ if [ -n "${RECEIVER:-}" ]; then
     cp -R "$RECEIVER/LICENSES" "$OUT/aabt/cp/LICENSES"; cp menu/SOURCE.txt "$OUT/aabt/cp/LICENSES/"
     ZIP=mib2h-wireless-carplay-test
 fi
+# The settings page (page/PINS): only when its folder is given, and only the builds named there. None of them is in this repository.
+if [ -n "${PAGES:-}" ]; then
+    (cd "$PAGES" && grep -v '^#' "$ROOT/page/PINS" | shasum -a 256 -c - > /dev/null)
+    mkdir -p "$OUT/aabt/settings"
+    for k in vw audi audi-old porsche; do
+        mkdir -p "$OUT/aabt/settings/$k/apps"
+        for f in "$PAGES/$k"/*.jar install.sh uninstall.sh status.sh mset.sh TRAINS; do
+            case "$f" in /*) cp "$f" "$OUT/aabt/settings/$k/" ;; *) cp "$PAGES/$k/$f" "$OUT/aabt/settings/$k/" ;; esac
+        done
+        if [ -d "$PAGES/$k/icons" ]; then cp -R "$PAGES/$k/icons" "$OUT/aabt/settings/$k/icons"; fi
+        cp page/mib2h-wireless.* "$OUT/aabt/settings/$k/apps/"      # our section only, not the cluster map's
+        # some units write their train in capitals (AU37X for AU37x)
+        awk '{ print } !/^#/ && NF { u = toupper($1); if (u != $1) { $1 = u; print } }' "$PAGES/$k/TRAINS" > "$OUT/aabt/settings/$k/TRAINS"
+    done
+    echo MHI2_ER_VWG13_K4525 >> "$OUT/aabt/settings/vw/TRAINS"      # PAGE_LSD in its card/units file is checked first
+    n=$(find "$OUT/aabt/settings" -name '*.jar' | wc -l | tr -d ' ')
+    [ "$n" = "$(grep -vc '^#' page/PINS)" ] || { echo "REJECTED: $n page jars, not those of page/PINS"; exit 1; }
+    cp page/SOURCE.txt "$OUT/aabt/settings/"
+    ZIP=$ZIP-page
+fi
+if [ -n "${RECEIVER:-}" ] && [ -n "${PAGES:-}" ]; then ZIP=mib2h-wireless-test; fi
 # the page's index is made by mib-settings' own tool: the one in page/ must be what it makes now
 MSET=${MSET_REPO:-$ROOT/../mib-settings}
 if [ -f "$MSET/tools/msd.py" ]; then
@@ -67,11 +88,13 @@ python3 tools/unit_shell_lint.py "$OUT/aabt"
 python3 tools/unit_tool_options.py "$OUT/aabt"
 cp iap2/LICENSE "$OUT/aabt/LICENSE-GPL3.txt"
 python3 make_metainfo.py "$OUT" "$(date +%y%m%d%H%M)"
-docker run --rm --platform linux/amd64 -v "$ROOT":/w:ro mib-unit-sim:3 sh /w/card_test.sh switches & SW=$!
-docker run --rm --init --platform linux/amd64 -v "$ROOT":/w:ro mib-unit-sim:3 sh /w/card_test.sh carplay & CPT=$!
-docker run --rm --platform linux/amd64 -v "$ROOT":/w:ro mib-unit-sim:3 sh /w/card_test.sh trains & TRN=$!
-docker run --rm --platform linux/amd64 -v "$ROOT":/w:ro mib-unit-sim:3 sh /w/card_test.sh
-wait $SW; wait $CPT; wait $TRN
+# every part in a container of its own, all at once; each one reports, then any failure stops the build
+PIDS=
+for part in main switches carplay "trains 1" "trains 2" "trains 3" "page 1" "page 2" "page 3"; do
+    docker run --rm --init --platform linux/amd64 -v "$ROOT":/w:ro -v "${LSDS:-$ROOT/tests}":/lsds:ro mib-unit-sim:3 sh /w/card_test.sh $part & PIDS="$PIDS $!"
+done
+BAD=0; for p in $PIDS; do wait "$p" || BAD=1; done
+[ $BAD -eq 0 ] || { echo "REJECTED: a card test failed"; exit 1; }
 wait $HOT; wait $WCP
 (cd "$OUT" && rm -f "../$ZIP.zip" && zip -qr -X "../$ZIP.zip" . -x '*.DS_Store')
 ls -l "$OUT/aabt" "dist/$ZIP.zip"

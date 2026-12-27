@@ -72,11 +72,11 @@ Read 2026-12-26 (source only, nothing built or run):
 
 - **Firewall: the projects whose rules we read open their own ports.** chrzanowy (TCP 5000, 5001, 6030, 6031, 7001) and devkapa
   (TCP 5100, TCP and UDP 47000-47031) insert pass rules for `uap0` above the factory block line until the next restart;
-  luka-dev's profiles do the same on MHI2Q. We change no rule, which is why 39 trains would need a one-port receiver. No project we read has one.
+  luka-dev's profiles do the same on MHI2Q. We change no rule, which is why 43 trains would need a one-port receiver. No project we read has one.
 - **chrzanowy's receiver has run in cars on three firmwares:** `P4512_1` (its own), `K4525` (tomasz-twardzicki) and `K3342_1`
   (elibosley, its issue 2). No report on `P4521` itself.
 - **devkapa's way fits our trains on paper.** The 19 factory functions we looked for in `libairplay.so` (picture, sound,
-  Apple-chip sign-in) are present in all 49 trains on our card. Present is not the same as working: only `K4525` was tried.
+  Apple-chip sign-in) are present in the first 49 trains on our card. Present is not the same as working: only `K4525` was tried.
 - **Take no code from luka-dev's `wireless/vendor/carplay/sdk/`:** those are Apple's own files under Apple's MFi terms, not GPL
   (its `NOTICE.md` says so). CorsairCat builds on luka-dev, so check each file there too. Software Apple identities: not for us.
 - **For tests without a car:** [devkapa/mhi2-emulator](https://github.com/devkapa/mhi2-emulator) (GPL-2.0 or later) runs the unit's

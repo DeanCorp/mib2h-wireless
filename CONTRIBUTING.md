@@ -13,8 +13,8 @@ With mib-settings beside this folder (or `MSET_REPO` set), the page's index is c
 
 ## On the unit
 1. Check first, back up, then change. A failed install leaves the unit as it was; uninstalling gives everything back.
-2. Off by default. Nothing starts by itself unless the owner switched it on, and a start that doesn't last stops the next ones.
-3. One file per train in `card/units/`. Any other train, or a file of another size: change nothing.
+2. Off by default, on every train: a first install leaves Android Auto, CarPlay and start by itself off. Only the settings page is on by default. Nothing starts by itself unless the owner switched it on, and a start that doesn't last stops the next ones.
+3. One file per train in `card/units/`, from its firmware. Without the firmware only with a size check before every use, and listed in the guard. Any other train, or a file of another size: change nothing.
 4. The unit's shell is pdksh 5.2.14: `tools/unit_shell_lint.py` and `tools/check_scripts.py` must pass. No
    `printf cmp diff find sort cut stat tr` there. `/tmp` is memory: no folders, no renames.
    Never `kill` a shell script that has no `trap ... TERM`: this shell passes the signal to everything that started it
@@ -41,5 +41,7 @@ With mib-settings beside this folder (or `MSET_REPO` set), the page's index is c
 13. `lsd.sh` starts the unit's screen. Only `scripts/lsd_jar.sh` may change it (called by `card/cp/menu.sh`), only on trains whose
     `card/units/` file has `CP_MENU` and `LSD_SIZE`, and taking the line out must give the file back byte for byte.
     What runs in the menu software looks for a phone at most every 2 seconds.
+14. The settings page comes from mib2h-settings: only the builds in `page/PINS` go on a card (`PAGES=<folder> bash build.sh`), none of them in this repository. Its own
+    installer checks and writes. A page from another card is never changed or removed, and ours stays while another mod uses it.
 
 Every new rule or guard goes in here as well, and in the pull request template.

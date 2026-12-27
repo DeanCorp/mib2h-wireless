@@ -48,7 +48,7 @@ TESTED=no; CP_MENU=
 BAK="$D/backup/btstack.$TRAIN"      # one card may visit several cars
 for f in libaabt_probe.so devu-wlaa.so wlaa_wifi wlaa_hotspot wcp_bt wlaa_start.sh boot.sh btstack_wrapper.sh aabt.esd lib_app_mount.sh \
     wlaa_stop.sh switch.sh wifi_mode.sh page.sh page_set.sh hotspot_switch.sh hotspot_radio.sh hotspot_new.sh hotspot_old.sh mib2h-wireless.msd mib2h-wireless.idx \
-    cp/menu.sh cp/lsd_jar.sh; do
+    settings_page.sh page_section.sh page_switch.sh cp/menu.sh cp/lsd_jar.sh; do
     if [ ! -f "$D/$f" ]; then say "Missing $D/$f. Nothing changed."; exit 1; fi
 done
 
@@ -123,8 +123,8 @@ elif [ $PUT -eq 1 ] && [ -d "$A/cp" ]; then
     if sh "$D/cp/menu.sh" off && mount -uw "$APP_MOUNT" 2>/dev/null; then rm -rf "$A/cp"
     else say "CarPlay's menu part could not be taken away: uninstall, then install again."; fi
 fi
-# A train no car has run yet starts with everything switched off.
-if [ $PUT -eq 1 ] && [ "$TESTED" != yes ] && [ $FIRST -eq 1 ]; then : > "$A/aa_off" || PUT=0; fi
+# Everything starts switched off, on every train.
+if [ $PUT -eq 1 ] && [ $FIRST -eq 1 ]; then : > "$A/aa_off" || PUT=0; fi
 if [ $PUT -eq 0 ]; then
     undo; say "Copying the test files failed. The Bluetooth program was not changed."; exit 1
 fi
@@ -132,18 +132,6 @@ rm -f "$A/off"
 # 3. Green-menu screen, pointing at this card.
 mkdir -p /mnt/app/eso/hmi/engdefs
 sed "s|\"/[^\"]*/aabt/|\"$D/|" "$D/aabt.esd" > "$E.new" && mv "$E.new" "$E" || say "Green-menu screen not added."
-# The shared settings page (mib-settings), when it is on this unit: a section of our own.
-PAGE=/mnt/app/eso/hmi/lsd/mibsettings/apps
-if [ -d $PAGE ]; then
-    OKP=1
-    for f in mib2h-wireless.idx mib2h-wireless.msd; do
-        if ! cp "$D/$f" $PAGE/$f.new 2>/dev/null || ! mv $PAGE/$f.new $PAGE/$f; then rm -f $PAGE/$f.new; OKP=0; fi
-    done
-    if [ $OKP -eq 1 ]; then say "Settings page: section Wireless added."
-    else rm -f $PAGE/mib2h-wireless.*; say "Settings page: section not added."; fi
-else
-    say "Settings page not on this unit: use the green menu, or install the page, then this again."
-fi
 # 4. The wrapper last: written beside, checked, then put in place.
 cp "$D/btstack_wrapper.sh" "$B.aabt-new" && chmod 755 "$B.aabt-new" &&
     grep -q "aabt" "$B.aabt-new" && mv "$B.aabt-new" "$B" || {
@@ -153,12 +141,17 @@ sync
 if [ $PICTURE -eq 1 ] && [ -f "$A/cp_on" ]; then
     if ! sh "$A/cp/menu.sh" on; then say "CarPlay's menu part was not added: switch CarPlay off and on."; fi
 fi
+# 5. The settings page (on by default), then our section on it. Without it the green menu does the same.
+sh "$D/settings_page.sh" auto
+sh "$D/page_section.sh" | while read -r l; do say "$l"; done
 sh "$A/page.sh"
 if [ $PICTURE -eq 1 ]; then say "CarPlay's picture test is on this unit, switched off until you switch CarPlay on."; fi
 say "Installed. Restart the unit (hold the volume knob) before using Start in the menu."
 if [ "$TESTED" != yes ]; then
     say "NOT TESTED in a car with this firmware: it was only compared with the tested one."
-    say "Android Auto and CarPlay are off. Switch one on (green menu > Wireless), restart, then START."
+fi
+if [ -f "$A/aa_off" ] && [ ! -f "$A/cp_on" ]; then
+    say "Android Auto and CarPlay are off. Switch ONE on (settings page or green menu > Wireless), restart the unit, then Start."
 fi
 say "Then: settings page > Wireless, or green menu > Wireless."
 exit 0
