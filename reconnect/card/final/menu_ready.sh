@@ -12,6 +12,13 @@ for f in "$D"/UNINSTALL*; do if [ -f "$f" ]; then UN=1; fi; done
 {
     if [ -n "$UN" ]; then sh "$D/uninstall.sh"
     elif sh "$D/install.sh"; then echo "Installed."
-    else echo "NOT INSTALLED. See above."; rm -f /mnt/app/eso/hmi/engdefs/reconn.esd; fi
+    else
+        echo "NOT INSTALLED. See above."
+        # an earlier install keeps its screen, pointed at this card; without one nothing stays
+        if sh "$D/lsd_jar.sh" loaded Reconnect.jar > /dev/null 2>&1; then
+            echo "The Reconnect that was installed before is still there."
+            sh "$D/install.sh" menu || echo "Its green menu screen could not be written."
+        else rm -f /mnt/app/eso/hmi/engdefs/reconn.esd; fi
+    fi
 } > "$D/update_result.txt" 2>&1
 exit 0

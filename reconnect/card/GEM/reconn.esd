@@ -12,4 +12,3 @@ script
 script
     value   sys 1 0x0100 "/fs/sda0/reconn/uninstall.sh"
     label   "3. Uninstall"
-

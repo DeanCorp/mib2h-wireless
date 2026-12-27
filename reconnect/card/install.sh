@@ -3,6 +3,8 @@
 #   by the card's software update, green menu > Reconnect > 2, or sh <card>/reconn/install.sh
 # Adds one Java file and its line in lsd.sh (lsd_jar.sh: new file, checked, then moved into place).
 # With a file LOG_ONLY.txt in reconn/ the unit behaves as from the factory and only writes the log.
+# The patch changes something only while PATCH_ON is in its folder: that file is written last, and removed first.
+#   install.sh menu     only points the green menu screen at this card (after a refused update)
 D=`dirname "$0"`
 D=`cd "$D" && pwd`
 mount -uw "`dirname "$D"`" 2>/dev/null   # the card is read-only when the green menu starts this
@@ -14,6 +16,16 @@ L=/mnt/app/eso/hmi/lsd
 LSD_SIZE=55840541
 say() { echo "$*"; echo "$*" >> "$D/install.log"; }
 trap app_mount_finish EXIT
+size() { if [ -f "$1" ]; then ls -l "$1" | awk '{ print $5 }'; fi; }
+menu()
+{
+    mount -uw /mnt/app 2>/dev/null || return 1
+    APP_WRITABLE=1
+    sed "s|\"/fs/sda0/reconn/|\"$D/|" "$D/GEM/reconn.esd" > $E.new || return 1
+    if [ ! -s $E.new ]; then return 1; fi
+    mv $E.new $E && grep "\"$D/log.sh\"" $E > /dev/null
+}
+if [ "${1:-}" = menu ]; then menu; exit; fi
 say "=== Reconnect install"
 TRAIN=
 for f in /net/rcc/dev/shmem/version.txt /dev/shmem/version.txt; do
@@ -29,6 +41,9 @@ esac
 for f in $N lsd_jar.sh lib_app_mount.sh log.sh uninstall.sh GEM/reconn.esd; do
     if [ ! -f "$D/$f" ]; then say "Missing $D/$f. Nothing changed."; exit 1; fi
 done
+# the size package.sh wrote down: an empty or cut-off copy on the card is not installed
+WANT=`cat "$D/JAR_SIZE" 2>/dev/null`; HAVE=`size "$D/$N"`
+if [ -z "$WANT" ] || [ "$HAVE" != "$WANT" ]; then say "$N on the card is ${HAVE:-?} bytes, not ${WANT:-?}. Copy the card again. Nothing changed."; exit 1; fi
 SZ=`ls -l /ifs/lsd.jxe 2>/dev/null | awk '{ print $5 }'`
 if [ "$SZ" != "$LSD_SIZE" ]; then say "The menu software is ${SZ:-?} bytes, not the $LSD_SIZE of this train. Nothing changed."; exit 1; fi
 for p in /mnt/app /mnt/ota; do
@@ -38,22 +53,30 @@ done
 FIRST=1
 if sh "$D/lsd_jar.sh" loaded $N > /dev/null 2>&1; then FIRST=0; fi
 if ! mkdir -p $O 2>/dev/null || ! can_write $O; then say "No place for the log. Nothing changed."; exit 1; fi
+LOGONLY=
+for f in "$D"/LOG_ONLY*; do if [ -f "$f" ]; then LOGONLY=1; fi; done
+if [ -n "$LOGONLY" ]; then rm -f $O/PATCH_ON; fi
+# lsd_jar.sh tells builds apart by their size only: one of the same size is always copied
+if [ $FIRST -eq 0 ] && [ "`size $L/jars/$N`" = "$HAVE" ]; then
+    if ! mount -uw /mnt/app 2>/dev/null; then say "NOT INSTALLED: /mnt/app is read-only. The earlier build stays."; exit 1; fi
+    APP_WRITABLE=1
+    if cp "$D/$N" $L/jars/$N.new && [ "`size $L/jars/$N.new`" = "$HAVE" ]; then mv $L/jars/$N.new $L/jars/$N
+    else rm -f $L/jars/$N.new; say "NOT INSTALLED: the copy failed. The earlier build stays."; exit 1; fi
+fi
 if ! sh "$D/lsd_jar.sh" add $N "$D/$N" > "$D/lsd_jar.log" 2>&1 || ! sh "$D/lsd_jar.sh" loaded $N; then
     say "NOT INSTALLED: `sed -n '$p' "$D/lsd_jar.log"`"
     # nothing of a failed first install stays behind; lsd.sh itself was not changed
     if [ $FIRST -eq 1 ] && ! sh "$D/lsd_jar.sh" loaded $N > /dev/null 2>&1 && mount -uw /mnt/app 2>/dev/null; then
         APP_WRITABLE=1
-        rm -f $L/jars/$N $L/lsd.sh.before_Reconnect $L/lsd.sh.jar_new
+        rm -f $L/jars/$N $L/jars/$N.new $L/lsd.sh.before_Reconnect $L/lsd.sh.jar_new
         rm -rf $O
     fi
     exit 1
 fi
-rm -f $O/LOG_ONLY
-MODE="patch and log"
-for f in "$D"/LOG_ONLY*; do if [ -f "$f" ]; then : > $O/LOG_ONLY; MODE="log only, the unit behaves as from the factory"; fi; done
-if mount -uw /mnt/app 2>/dev/null; then
-    APP_WRITABLE=1
-    sed "s|\"/fs/sda0/reconn/|\"$D/|" "$D/GEM/reconn.esd" > $E.new && mv $E.new $E || say "The green menu screen was not written."
-fi
+rm -f $O/LOG_ONLY $L/jars/$N.before_update      # the first card's mode file; the build before this one
+if [ -n "$LOGONLY" ]; then MODE="log only, the unit behaves as from the factory"
+elif : > $O/PATCH_ON && [ -f $O/PATCH_ON ]; then MODE="patch and log"
+else MODE="ONLY THE LOG, because the patch could not be switched on"; fi
+if menu; then say "RECONNECT_OK: $MODE. It works after the unit has restarted."
+else say "INSTALLED, BUT WITHOUT ITS GREEN MENU SCREEN: $MODE. Run the update again."; fi
 sync
-say "RECONNECT_OK: $MODE. It works after the unit has restarted."
