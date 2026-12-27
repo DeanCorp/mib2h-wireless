@@ -29,6 +29,7 @@ State 2026-12-27. "Golf" is the only car so far, `MHI2_ER_VWG13_P4521`.
 | Hotspot switched on and its password found by itself | works in the Golf |
 | Start by itself | **works in the Golf** (2026-12-27): car stopped, switched off and on again, Android Auto came back |
 | Coming back after a drop while the unit stays on | not reliable: see [Known problems](#known-problems) |
+| The factory menu forgetting a phone after one failed start, or staying on "connecting" (cable and wireless) | a separate test, [reconnect](reconnect/README.txt), only for `ER_VWG13_P4521` with `MU1367`, not on the wireless card. Tested on a computer, **no car yet** |
 | Pausing the car's own Wi-Fi, new hotspot name and password, channel and width | built, not proven in a car |
 | 52 other trains | prepared from their firmware, no car yet |
 | VW `K4525` | same software number as the Golf's; its firmware isn't here, so the card compares sizes and refuses if they differ. No car yet |

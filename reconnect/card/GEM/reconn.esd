@@ -1,0 +1,15 @@
+# Reconnect: the phone starts again after a stop. install.sh points the paths at the card it runs from.
+screen Reconnect Main
+
+script
+    value   sys 1 0x0100 "/fs/sda0/reconn/log.sh"
+    label   "1. Save the log to the card"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/reconn/install.sh"
+    label   "2. Install again"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/reconn/uninstall.sh"
+    label   "3. Uninstall"
+
