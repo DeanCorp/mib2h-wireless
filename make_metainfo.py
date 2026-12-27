@@ -13,8 +13,9 @@ Checksums are SHA-1.
 """
 import hashlib, os, sys
 
-PKG = "aabt"
-ESD = "aabt.esd"
+PKG = os.environ.get("CARD_PKG", "aabt")
+ESD = PKG + ".esd"
+NAME = os.environ.get("CARD_NAME", "AA Bluetooth Test")
 
 
 def sha1(path):
@@ -55,7 +56,7 @@ region5 = "China"
 region6 = "Taiwan"
 region7 = "Korea"
 variant = "FM?-*-*-*-*"
-release = "AA Bluetooth Test {version}"
+release = "{NAME} {version}"
 skipMetaCRC = "true"
 skipFileCopyCrc = "true"
 skipCheckVariant = "true"
@@ -71,7 +72,7 @@ CheckSum = "{sha1(hpath).upper()}"
 
 [{PKG}]
 VendorInfo = "MQB.Coding"
-DeviceDescription = "AA Bluetooth Test"
+DeviceDescription = "{NAME}"
 DownloadGroup = "{PKG}"
 
 [{PKG}\\GEM\\0\\default\\File]
@@ -82,7 +83,7 @@ FileSize = "{os.path.getsize(esd)}"
 Version = "{numeric}"
 Source = "../../{ESD}"
 Destination = "/net/mmx/mnt/app/eso/hmi/engdefs/{ESD}"
-DisplayName = "AA Bluetooth Test"
+DisplayName = "{NAME}"
 DeleteDestinationDirBeforeCopy = "false"
 UpdateOnlyExisting = "false"
 '''
