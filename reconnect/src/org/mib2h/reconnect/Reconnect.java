@@ -22,7 +22,7 @@ public final class Reconnect {
     static final int LIMIT = 3;
     static final long ROW_MS = 600000L;     // failures further apart than this are not "in a row"
     static final long AWAY_MS = 10000L;     // longer than a phone needs to change its USB mode
-    static final long STUCK_MS = 60000L;    // "connecting" for longer than this without any news is stuck
+    static final long STUCK_MS = 15000L;    // "connecting" for longer than this without any news is stuck
     static final long LOG_MAX = 65536L;
     static String dir = "/mnt/ota/mib2h_reconnect";
 

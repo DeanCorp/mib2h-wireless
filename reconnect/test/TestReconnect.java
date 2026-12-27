@@ -169,14 +169,14 @@ public class TestReconnect {
             }
             // connecting, the phone vanishes, the USB side never says anything, the phone comes back
             Field nf = rc.getDeclaredField("news"); nf.setAccessible(true);
-            for (int s = 1; s <= 4; s++) for (long age : new long[] {59000L, 61000L}) {
+            for (int s = 1; s <= 4; s++) for (long age : new long[] {14000L, 16000L}) {
                 g.setCurrentConnectionState(s);
                 p.l.get(0).setBlacklisted(false);
                 nf.setLong(null, System.currentTimeMillis() - age);
                 starts = 0;
                 call(h, "handleDsiApiUpdateDiscoveredDevices", (Object) new Device[0]);
                 call(h, "handleDsiApiUpdateDiscoveredDevices", (Object) new Device[] {d});
-                ok(starts == (patched && age > 60000L ? 1 : 0), "stuck in " + s + " for " + age + ": starts=" + starts);
+                ok(starts == (patched && age > 15000L ? 1 : 0), "stuck in " + s + " for " + age + ": starts=" + starts);
             }
             g.setCurrentConnectionState(5);
             nf.setLong(null, System.currentTimeMillis() - 3600000L);

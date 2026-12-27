@@ -6,7 +6,7 @@ What it does
   failure, the menu can also stay on "connecting" and ignore every phone until
   the unit is restarted. This patch gives a phone three tries in a row, drops
   the mark when it was unplugged for 10 seconds, and never stays on
-  "connecting": after 60 seconds without news, plugging in again works. "No" and "Disconnect" still count.
+  "connecting": after 15 seconds without news, plugging in again works. "No" and "Disconnect" still count.
   It also writes a log, without names, addresses or phone numbers.
 
 Install
