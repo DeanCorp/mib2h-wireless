@@ -167,6 +167,21 @@ public class TestReconnect {
             } else {
                 ok(e.isBlacklisted(), "log only keeps the factory mark");
             }
+            // connecting, the phone vanishes, the USB side never says anything, the phone comes back
+            Field nf = rc.getDeclaredField("news"); nf.setAccessible(true);
+            for (int s = 1; s <= 4; s++) for (long age : new long[] {59000L, 61000L}) {
+                g.setCurrentConnectionState(s);
+                p.l.get(0).setBlacklisted(false);
+                nf.setLong(null, System.currentTimeMillis() - age);
+                starts = 0;
+                call(h, "handleDsiApiUpdateDiscoveredDevices", (Object) new Device[0]);
+                call(h, "handleDsiApiUpdateDiscoveredDevices", (Object) new Device[] {d});
+                ok(starts == (patched && age > 60000L ? 1 : 0), "stuck in " + s + " for " + age + ": starts=" + starts);
+            }
+            g.setCurrentConnectionState(5);
+            nf.setLong(null, System.currentTimeMillis() - 3600000L);
+            m.invoke(null, g, p, new Device[] {d});
+            ok(g.getCurrentConnectionState() == 5, "a long good connection is left alone");
             // through the whole patched entry points, with no phone in reach
             call(h, "handleDsiApiUpdateDeviceConnectionState", 7, 8, 4);
             g.setCurrentConnectionState(1);

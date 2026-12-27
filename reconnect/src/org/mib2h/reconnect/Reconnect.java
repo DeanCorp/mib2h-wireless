@@ -22,6 +22,7 @@ public final class Reconnect {
     static final int LIMIT = 3;
     static final long ROW_MS = 600000L;     // failures further apart than this are not "in a row"
     static final long AWAY_MS = 10000L;     // longer than a phone needs to change its USB mode
+    static final long STUCK_MS = 60000L;    // "connecting" for longer than this without any news is stuck
     static final long LOG_MAX = 65536L;
     static String dir = "/mnt/ota/mib2h_reconnect";
 
@@ -34,6 +35,8 @@ public final class Reconnect {
     private static final Vector entries = new Vector();
     private static SmartPhoneIntegrationPersistence saved;
     private static String lastList = "";
+    private static int menuState;
+    private static long news;                // the last change of the menu's state, or report from the USB side
     private static final long begin = System.currentTimeMillis();
     private static final Vector queue = new Vector();
     private static Thread writer;
@@ -108,6 +111,12 @@ public final class Reconnect {
                 }
             }
         }
+        int menu = g.getCurrentConnectionState();
+        // the factory code ignores every list while it is "connecting" (1 to 4), however long ago that began
+        if (menu >= 1 && menu <= 4 && news != 0L && now - news >= STUCK_MS && !g.isCarPlayConnectionConfirmPopupActive()) {
+            log(new StringBuffer("STUCK on connecting for ").append((now - news) / 1000L).append(logOnly() ? "s, left as it is" : "s, set back to idle").toString());
+            if (!logOnly()) g.setCurrentConnectionState(0);
+        }
         StringBuffer b = new StringBuffer("LIST menu=").append(g.getCurrentConnectionState()).append(" usb=").append(g.getDsiConnectionState())
             .append(" call=").append(g.isInternalHFPorOCUCallActive()).append(" waits-for-ignition=").append(g.getClampSOffDisconnectedDevice() != null);
         for (int i = 0; list != null && i < list.length; i++) {
@@ -122,8 +131,16 @@ public final class Reconnect {
         lastList = s;
     }
 
+    /** The menu changes its own state: 0 idle, 1 to 4 connecting, 5 connected. */
+    public static synchronized void menu(int state) {
+        news = System.currentTimeMillis();
+        if (state != menuState) log(new StringBuffer("MENU ").append(menuState).append(" -> ").append(state).toString());
+        menuState = state;
+    }
+
     /** The USB side reports a connection state. */
     public static synchronized void state(SmartPhoneIntegrationGlobalProperyAccessor g, int id, int status, int method) {
+        news = System.currentTimeMillis();
         log(new StringBuffer("STATE id=").append(id).append(" ").append(status).append(" ")
             .append(status >= 0 && status < STATES.length ? STATES[status] : "unknown").append(" method=").append(method)
             .append(" menu=").append(g.getCurrentConnectionState()).toString());

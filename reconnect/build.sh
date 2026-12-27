@@ -7,7 +7,7 @@ H=$(cd "$(dirname "$0")" && pwd); STOCK=$1; W=$2; : "${ASM_DIR:?}"
 mkdir -p "$W"/{stock,helper,tools,patched,test}; W=$(cd "$W" && pwd)
 CP="$ASM_DIR/asm-9.7.jar:$ASM_DIR/asm-tree-9.7.jar:$ASM_DIR/asm-analysis-9.7.jar"
 P=de/vw/mib/asl/internal/smartphoneintegration/target
-unzip -q "$STOCK" "$P/DSIHandler.class" "$P/ASLEventHandler.class" "$P/ASLHandler.class" -d "$W/stock"
+unzip -q "$STOCK" "$P/DSIHandler.class" "$P/ASLEventHandler.class" "$P/ASLHandler.class" "${P%target}common/SmartPhoneIntegrationGlobalProperyAccessor.class" -d "$W/stock"
 javac --release 8 -g:none -Xlint:-options -nowarn -cp "$STOCK" -d "$W/helper" "$H"/src/org/mib2h/reconnect/*.java
 javac -g:none -nowarn -cp "$CP" -d "$W/tools" "$H"/tools/*.java
 java -cp "$W/tools:$CP" PatchReconnect "$W/stock" "$W/helper" "$W/patched"

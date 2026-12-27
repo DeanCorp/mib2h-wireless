@@ -20,6 +20,7 @@ public final class PatchReconnect {
     static final String PER = P + "persistence/SmartPhoneIntegrationPersistence", TGT = P + "target/HsmTarget", DSI = P + "target/DSIHandler";
     // MHI2_ER_VWG13_P4521 MU1367, converted with luka-dev/jxe2jar @9eeb45bb
     static final String[][] PINS = {
+        {"common/SmartPhoneIntegrationGlobalProperyAccessor", "a3bceef13feb8bfb4285b54551d62dcf755895cf547119ac29f0bc782a5c0625"},
         {"target/DSIHandler", "038271d4af5de743fb1119afe59977a33ac49ae6aa24fa9e1d0106e744370bd7"},
         {"target/ASLEventHandler", "3f1ab776b898593f1efe93ccc6c84ec85cb03e8e0b94afe393176b5af77de1c4"},
         {"target/ASLHandler", "6b0f6ca11cebf52f0117006d938bacc4f0e4b4d26c0dbf867e82bd3a78055be3"}};
@@ -106,6 +107,8 @@ public final class PatchReconnect {
                 need(marks(c, new int[] {5}) == 1, "marks in DSIHandler");
             } else if (pin[0].endsWith("ASLEventHandler")) {
                 need(marks(c, new int[] {1, 2, 3, 4}) == 4, "marks in ASLEventHandler");
+            } else if (pin[0].startsWith("common/")) {
+                first(c, "setCurrentConnectionState", new AbstractInsnNode[] {v(Opcodes.ILOAD, 1)}, "menu", "(I)V");
             } else {
                 first(c, "handleClampSSwitch", new AbstractInsnNode[] {v(Opcodes.ALOAD, 1)}, "ignition", "(Lde/vw/mib/genericevents/EventGeneric;)V");
             }
